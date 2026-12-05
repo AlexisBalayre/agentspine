@@ -203,6 +203,7 @@ describe("git-safety tells running a command from naming one", () => {
     ["as a refspec's destination", "git push origin HEAD:main"],
     ["as a fully qualified ref", "git push origin refs/heads/main"],
     ["as a partly qualified ref", "git push origin HEAD:heads/main"],
+    ["right before a redirect", "git push origin HEAD:main>/dev/null"],
     ["as a qualified destination", "git push origin HEAD:refs/heads/main"],
     ["with an empty source, which deletes it", "git push origin :main"],
     ["as a forced refspec", "git push origin +HEAD:main"],
@@ -217,10 +218,26 @@ describe("git-safety tells running a command from naming one", () => {
     ["to a tag that shares the trunk's name", "git push origin refs/tags/main"],
     ["to a partly qualified tag that shares the trunk's name", "git push origin tags/main"],
     ["whose name a substitution builds with a plus sign", 'git push origin "v$(date +%Y)"'],
+    ["its own branch with its output redirected", "git push origin HEAD:feat/x>/dev/null 2>&1"],
+    ["its tags alone", "git push --tags origin"],
+    ["its own branch with a push option holding a star", "git push origin feat/x --push-option=ci.skip*"],
   ])("allows a refspec that pushes %s", (_label, command) => {
     expect(run(repoOn("feat/x"), command).status).toBe(0);
   });
 
+
+  it.each([
+    ["every branch", "git push --all origin"],
+    ["every branch, by the newer flag", "git push --branches origin"],
+    ["a mirror", "git push --mirror origin"],
+    ["the matching branches", "git push origin :"],
+    ["a glob refspec", "git push origin 'refs/heads/*:refs/heads/*'"],
+    ["a forced glob refspec", "git push origin '+refs/heads/*:refs/heads/*'"],
+  ])("blocks a push of %s, which reaches the trunk without naming it", (_label, command) => {
+    const result = run(repoOn("feat/x"), command);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("every matching branch");
+  });
 
   it("keeps blocking a commit on the trunk even when its message names a push", () => {
     expect(run(repoOn("main"), `git commit -m "blocked by the rule: ${PHRASE}"`).status).toBe(2);
