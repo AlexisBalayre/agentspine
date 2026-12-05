@@ -1111,6 +1111,13 @@ can write it (decision 34).
   that output in context. The gate count is read before any git call.
 - **Cost accepted:** a worktree that changes `quality.toml` is checked with the project's current
   commands until the change merges.
+- **Cost accepted:** the commands are trusted but run from the worktree, so the tooling files they
+  resolve there (`package.json` scripts, `node_modules/.bin`, linter configs, `build.rs`) are the
+  worktree's, which a sandboxed command in the main checkout can write. Decision 34 leaves those
+  paths to the project to deny. Inside a worktree that takes a wildcard such as
+  `./.worktrees/*/package.json`, which the sandbox applies on macOS and skips on Linux and WSL2
+  (capability matrix), and denying all of `./.worktrees` stops the agent working there. On those
+  platforms the gap decision 34 left open stays open for worktrees.
 
 **`worktree-create.sh` branches from origin's default branch**, not the checkout's HEAD, which can
 be stale or on another branch, and with `--no-track`, so a bare `git push` cannot reach that branch.
