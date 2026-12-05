@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "timestamp": "2026-12-05T23:17:33.823Z",
+  "repository": "AlexisBalayre/agentspine",
+  "run_id": "47581493286",
+  "run_url": "https://github.com/AlexisBalayre/agentspine/actions/runs/47581493286",
+  "actor": "AlexisBalayre",
+  "commit_sha": "8a76e9ec87a8e63a6f0b9c34bcf33c626138c7e9",
+  "source": "pr",
+  "pr_number": 47,
+  "action": "review",
+  "reviewers_spawned": [],
+  "reviewers_returned": [],
+  "reviewers_skipped": [
+    "correctness",
+    "security",
+    "conventions",
+    "context",
+    "maintainability",
+    "docs",
+    "spec"
+  ],
+  "review_mode": "full",
+  "incremental_from_sha": null,
+  "review_depth": "standard",
+  "review_areas": [],
+  "prior_importants": [],
+  "findings": [],
+  "refuted_findings": [],
+  "process_issues": [
+    {
+      "component": "platform",
+      "description": "Every Bash invocation failed before running with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`. Even a bare `ls` failed. With no Bash, the run could not call `gh pr view 47`, `gh pr diff 47`, `git diff 15f3ad50978fb99d9ff585cbad37e32e0044682d..HEAD` or `git rev-parse HEAD`. So the PR's changed-file list, intent, spec sources and head SHA were all unreadable, and so was the second freshness assertion."
+    },
+    {
+      "component": "orchestrator",
+      "description": "No reviewers were spawned. Subagents run in the same sandboxed Bash, so none of them could have read the diff either. Without the changed-file list, a review would have been guesswork: it could only compare the restored paths (in-tree base copies) against .claude-pr-agents/ head copies, and it would miss any PR change outside those paths. This PR was NOT reviewed and must not be read as a clean review. Re-run once the runner's sandbox permits user namespaces (or the sandbox is configured for this runner)."
+    }
+  ],
+  "comments_posted_actual": 0,
+  "is_error": true,
+  "incomplete_reason": "Not reviewed: no reviewer was spawned; re-run",
+  "cost_usd": 0.2779538,
+  "duration_ms": 26895,
+  "num_turns": 8,
+  "tokens": {
+    "input": 12,
+    "output": 1998,
+    "cache_read": 198809,
+    "cache_creation": 24773,
+    "total": 225592
+  },
+  "model_usage": [
+    {
+      "model": "claude-opus-5-5",
+      "input": 12,
+      "output": 1998,
+      "cache_read": 198809,
+      "cache_creation": 24773,
+      "cost_usd": 0.2779538
+    }
+  ],
+  "permission_denials": []
+}
