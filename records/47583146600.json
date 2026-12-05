@@ -1,0 +1,171 @@
+{
+  "schema_version": 3,
+  "timestamp": "2026-12-05T23:43:21.054Z",
+  "repository": "AlexisBalayre/agentspine",
+  "run_id": "47583146600",
+  "run_url": "https://github.com/AlexisBalayre/agentspine/actions/runs/47583146600",
+  "actor": "AlexisBalayre",
+  "commit_sha": "3055e7f0ab2daa818a96734b8617ce1e794b3559",
+  "source": "pr",
+  "pr_number": 47,
+  "action": "review",
+  "reviewers_spawned": [
+    "correctness",
+    "correctness",
+    "security",
+    "maintainability",
+    "conventions",
+    "docs"
+  ],
+  "reviewers_returned": [
+    "correctness",
+    "correctness",
+    "security",
+    "maintainability",
+    "conventions",
+    "docs"
+  ],
+  "reviewers_skipped": [
+    "context",
+    "spec"
+  ],
+  "review_mode": "full",
+  "incremental_from_sha": null,
+  "review_depth": "standard",
+  "review_areas": [],
+  "prior_importants": [],
+  "findings": [
+    {
+      "file": "templates/agents/hooks/policies/quality-gate.sh",
+      "line": "26-32",
+      "area": "security",
+      "confidence": "medium",
+      "tag": "important",
+      "description": "The gate now runs the project's lint and typecheck commands outside the sandbox from inside any linked worktree. That worktree's tooling configs (`package.json` scripts, `node_modules/.bin`, linter configs, `build.rs`) can be written by a sandboxed command. Decision 34 left those configs for the project to deny, and a project cannot deny them inside a worktree, so the hole cannot be closed.",
+      "body": "**The gate now runs a worktree's tooling outside the sandbox, and decision 35 does not record that cost.**\n\nDecision 35 takes the commands from the project's own `quality.toml` because a worktree's copy \"sits below the session's checkout, where a sandboxed command can write it\". The commands then run with their working directory inside that same writable worktree:\n\n```sh\nWORK_DIR=\"$PROJECT_DIR\"\nTOP=$(git -C \"${AGENT_CWD:-$PROJECT_DIR}\" rev-parse --show-toplevel 2>/dev/null || true)\nif [ -n \"$TOP\" ] && [ \"$TOP\" != \"$(git -C \"$PROJECT_DIR\" rev-parse --show-toplevel 2>/dev/null)\" ]; then\n  OURS=$(common_dir \"$PROJECT_DIR\")\n  [ -n \"$OURS\" ] && [ \"$(common_dir \"$TOP\")\" = \"$OURS\" ] && WORK_DIR=\"$TOP\"\nfi\ncd \"$WORK_DIR\" || exit 0\n```\n\nThe command string is trusted, but which code runs is not. For `pnpm typecheck`, `npx tsc`, `eslint` or `cargo check`, files in the working directory decide it: `package.json` scripts, `node_modules/.bin`, linter configs, `build.rs`. The `sh -c \"$TYPECHECK\"` call (about line 93) and the lint calls (about lines 86 and 89) now resolve those files from `.worktrees/<name>/`, unsandboxed, at the end of the same turn.\n\nHow a session gets there:\n1. A sandboxed command writes `.worktrees/x/package.json` or `.worktrees/x/node_modules/.bin/tsc`. Decision 34 already accepts that this path is writable from the main checkout.\n2. The session `cd`s into the worktree.\n3. It leaves one file dirty.\n\nBase only ever ran tooling in `$PROJECT_DIR`.\n\nDecision 34's \"Not closed here\" ([docs/design/0001-architecture.md#L1052-L1055](https://github.com/AlexisBalayre/agentspine/blob/3055e7f0ab2daa818a96734b8617ce1e794b3559/docs/design/0001-architecture.md#L1052-L1055)) says these tooling paths \"are the project's to deny\". Inside a worktree that remedy stops working on Linux and WSL2:\n- Denying them needs a wildcard like `./.worktrees/*/package.json`.\n- The matrix ([docs/capability-matrix.md#L115](https://github.com/AlexisBalayre/agentspine/blob/3055e7f0ab2daa818a96734b8617ce1e794b3559/docs/capability-matrix.md#L115)) says a wildcard `denyWrite` is skipped on those platforms.\n- A blanket `./.worktrees` deny would stop the agent working in the worktree at all.\n\nDecision 35's only cost bullet for the gate is about `quality.toml` lagging until merge.\n\nPossible fixes:\n- At minimum, record this as a cost accepted in decision 35, next to decision 34's \"Not closed here\".\n- Or limit the switch to hosts or platforms where the worktree's paths can be denied.\n\nOn macOS, where wildcard `denyWrite` applies, the gap can still be closed.\n\nhttps://github.com/AlexisBalayre/agentspine/blob/3055e7f0ab2daa818a96734b8617ce1e794b3559/templates/agents/hooks/policies/quality-gate.sh#L26-L32",
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/scripts/worktree-remove.sh",
+      "line": "53",
+      "area": "correctness",
+      "confidence": "high",
+      "tag": "nit",
+      "description": "When fetching a merged PR head by id fails, merged_head hides git's error and skips that head as if it did not hold the tip, so the script prints 'no PR merged into <trunk> holds its tip' (line 130) or 'no merged PR shipped it' (line 79), and `--merged` exits 0. The work is kept, so nothing is lost, but the message is wrong and the unanswered question does not set exit 1.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/quality-gate.sh",
+      "line": "19",
+      "area": "correctness",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "Run from the main checkout's top level, `git rev-parse --git-common-dir` prints the relative `.git`. With `CDPATH` exported (for example `CDPATH=.:~/src`), bash searches `CDPATH` for `.git` and echoes the directory it reaches to stdout, so `common_dir` returns two lines. The worktree's side resolves an absolute path and prints one line, the comparison fails, and the gate quietly falls back to checking the main checkout (the old behaviour). Using `cd -- \"$dir\" >/dev/null`, or `CDPATH= cd \"$dir\"`, avoids this.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/scripts/worktree-remove.sh",
+      "line": "64",
+      "area": "maintainability",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "drop_branch takes four positional parameters, and two of them are sentinels: an empty $3 means no merged PR shipped the branch, and $4 is a 0/1 flag. Callers have to remember that encoding, and the orphan-branch loop hardcodes `1` for $4.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "docs/design/0001-architecture.md",
+      "line": "1102",
+      "area": "conventions",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The gate now depends on `AGENT_CWD` being the payload's `cwd` on Claude Code, Codex and Cursor, but `docs/capability-matrix.md` has no `cwd` entry with a source and date, as AGENTS.md's \"Facts about the five tools come from their docs\" rule asks; add a dated row saying whether each host updates `cwd` after a `cd`.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/scripts/worktree-remove.sh",
+      "line": "95",
+      "area": "maintainability",
+      "confidence": "medium",
+      "tag": "pre-existing",
+      "description": "The worktree-name `case` pattern and its error text are now duplicated verbatim between worktree-create.sh (line 22) and worktree-remove.sh (line 95). Both carry a comment saying they must stay in sync, so a rule change needs two edits (Shotgun Surgery). The duplication existed before this PR; the PR keeps it and adds more shared policy around it.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/quality-gate.sh",
+      "line": "36-38, 79-81",
+      "area": "correctness",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "The dirty list comes from `git diff --name-only` and `git ls-files --others` without `-z`. With `core.quotePath` at its default, git C-quotes any name that has non-ASCII bytes, `\"`, `\\` or control characters (for example `\"caf\\303\\251.ts\"`). The `[ -f \"$f\" ]` filter then drops it, so those files are never linted. That is a silent pass. Converting with `tr '\\n' '\\0'` only fixes names that git does not quote (spaces, `'`). Feeding a real NUL list (`git diff -z --name-only`, `git ls-files -z`) would close the gap the decision says it closes. The lines are byte-identical to base.",
+      "body": null,
+      "suggestion": null
+    }
+  ],
+  "refuted_findings": [
+    {
+      "file": "templates/agents/hooks/policies/quality-gate.sh",
+      "line": "26-32",
+      "area": "correctness",
+      "confidence": "medium",
+      "tag": "important",
+      "description": "When the project is a subdirectory of its repository, the worktree switch moves the gate to the worktree's root instead of the matching subdirectory, so the project's lint and typecheck commands run from the wrong directory.",
+      "refutation": "The trace is right, but the setup it needs cannot occur. CONTRACT.md:24 defines AGENT_PROJECT_DIR as the repository root. The scaffolder writes to `git rev-parse --show-toplevel` (src/cli.ts:105, src/detect.utils.ts:62), and every adapter resolves to the root. A subdirectory PROJECT_DIR has no `.agents/quality.toml`, so line 10 exits before the worktree switch, in base and head alike. Monorepos are handled with a root gate plus `paths`."
+    }
+  ],
+  "process_issues": [
+    {
+      "component": "platform",
+      "description": "Every Bash call failed with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`, for the orchestrator and all subagents. No `gh` or `git` command ran. The review was static reading only: base copies were compared with the `.claude-pr-agents/` head copies, and the head SHA was read from `.git/refs`."
+    },
+    {
+      "component": "orchestrator",
+      "description": "Because of the Bash failure, the PR's file list, title, body, comment threads and closing keywords were never read. Files outside the restored paths (test/, docs/, src/) had no base to diff against, so the change set was inferred from decision 35 and the restored files the PR changed. `review-spec` and `review-context` were not spawned: no spec source or CI/infra surface could be identified. Instance scaling (correctness x2, security x1, maintainability x1) was chosen without the diff's line count."
+    },
+    {
+      "component": "orchestrator",
+      "description": "The second freshness assertion (HEAD vs the PR's headRefOid) could not run, because `gh` is unavailable. Findings are anchored to 3055e7f0ab2daa818a96734b8617ce1e794b3559, the local branch tip."
+    }
+  ],
+  "comments_posted_actual": 1,
+  "is_error": false,
+  "incomplete_reason": null,
+  "cost_usd": 4.0594543000000005,
+  "duration_ms": 470726,
+  "num_turns": 21,
+  "tokens": {
+    "input": 24,
+    "output": 15738,
+    "cache_read": 561279,
+    "cache_creation": 55692,
+    "total": 632733
+  },
+  "model_usage": [
+    {
+      "model": "claude-opus-5-5",
+      "input": 118,
+      "output": 88808,
+      "cache_read": 1953083,
+      "cache_creation": 266443,
+      "cost_usd": 3.6665396000000006
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "input": 28,
+      "output": 11423,
+      "cache_read": 332512,
+      "cache_creation": 98151,
+      "cost_usd": 0.3929147
+    }
+  ],
+  "permission_denials": [
+    {
+      "tool": "Bash",
+      "input": "git -C /home/runner/work/agentspine/agentspine show --stat 318ee1c | head -40"
+    }
+  ]
+}
