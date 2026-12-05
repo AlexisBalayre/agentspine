@@ -102,6 +102,61 @@ describe("worktree scripts", () => {
     expect(run(CREATE, repo, "broken").status).not.toBe(0);
   });
 
+  /** origin holds `main` one commit past the checkout, which sits on another branch. */
+  function repoBehindOrigin() {
+    const repo = repoWithOrigin();
+    const ahead = path.join(repo, "..", "ahead");
+    spawnSync("git", ["clone", "-q", path.join(repo, "..", "origin.git"), ahead]);
+    git(repo, "push", "-q", "origin", "HEAD:refs/heads/main");
+    git(ahead, "pull", "-q", "origin", "main");
+    writeFileSync(path.join(ahead, "new.txt"), "new\n");
+    git(ahead, "add", "-A");
+    git(ahead, "commit", "-qm", "ahead");
+    git(ahead, "push", "-q", "origin", "HEAD:refs/heads/main");
+    git(repo, "checkout", "-q", "-b", "elsewhere");
+    return { repo, tip: git(ahead, "rev-parse", "HEAD").stdout.trim() };
+  }
+
+  it("branches from origin's default branch, not the checkout's HEAD", () => {
+    const { repo, tip } = repoBehindOrigin();
+    expect(run(CREATE, repo, "fresh").status).toBe(0);
+    const dir = path.join(repo, ".worktrees/fresh");
+    expect(git(dir, "rev-parse", "HEAD").stdout.trim()).toBe(tip);
+    // No upstream, so a bare `git push` cannot reach the default branch.
+    expect(git(dir, "rev-parse", "--abbrev-ref", "@{u}").status).not.toBe(0);
+  });
+
+  // implement-spec branches each ticket off its integration branch.
+  it("branches from a start point it is given instead", () => {
+    const { repo } = repoBehindOrigin();
+    const local = git(repo, "rev-parse", "HEAD").stdout.trim();
+    expect(run(CREATE, repo, "ticket", "HEAD").status).toBe(0);
+    expect(git(path.join(repo, ".worktrees/ticket"), "rev-parse", "HEAD").stdout.trim()).toBe(local);
+  });
+
+  it("refuses a start point that reads as an option", () => {
+    const repo = repoWithOrigin();
+    const { status, stderr } = run(CREATE, repo, "opt", "--orphan");
+    expect(status).toBe(1);
+    expect(stderr).toContain("not a start point");
+  });
+
+  it("branches from HEAD, and says so, when origin has no default branch yet", () => {
+    const repo = repoWithOrigin();
+    const { status, stderr } = run(CREATE, repo, "first");
+    expect(status).toBe(0);
+    expect(stderr).toContain("branching from HEAD");
+  });
+
+  it("fails loudly when origin cannot be reached", () => {
+    const repo = repoWithOrigin();
+    git(repo, "remote", "set-url", "origin", path.join(repo, "..", "gone.git"));
+    const { status, stderr } = run(CREATE, repo, "offline");
+    expect(status).toBe(1);
+    expect(stderr).toContain("cannot reach origin");
+    expect(existsSync(path.join(repo, ".worktrees/offline"))).toBe(false);
+  });
+
   it.each(["../outside", "a/b", "-f", "a b", ".scratch"])("refuses %s as a worktree name", (name) => {
     const repo = repoWithOrigin();
     const { status, stderr } = run(CREATE, repo, name);
