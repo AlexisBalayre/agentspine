@@ -26,7 +26,8 @@ workflow and committing the deletion, then re-running
 
 - The turn-end gate checks the worktree a session works in when the session started in the main
   checkout, which used to check the clean main checkout and let the worktree's changes through.
-  Its commands still come from the project's own `quality.toml`.
+  Its commands still come from the project's own `quality.toml`. Mistral Vibe's hooks report no
+  working directory of their own, so there the main checkout is still checked.
 - The turn-end gate hands a file name holding a space or a quote to the lint command whole, where
   it used to split it or fail and report a lint failure.
 

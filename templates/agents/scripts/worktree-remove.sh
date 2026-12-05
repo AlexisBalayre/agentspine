@@ -166,6 +166,6 @@ if [ "$MERGED_ONLY" = 1 ]; then
     [ -n "$HEAD_OID" ] || continue
     echo "Removing branch $BRANCH: no worktree, and a merged PR shipped it"
     drop_branch "$BRANCH" "$TIP" "$HEAD_OID" 1
-  done 3< <(git for-each-ref --format='%(refname:short) %(worktreepath)' "refs/heads/$PREFIX/")
+  done 3< <(git for-each-ref --format='%(refname:lstrip=2) %(worktreepath)' "refs/heads/$PREFIX/")
 fi
 exit "$STATUS"

@@ -25,7 +25,7 @@ common_dir() {
 # one a sandboxed command in the main checkout can write (decision 34).
 WORK_DIR="$PROJECT_DIR"
 TOP=$(git -C "${AGENT_CWD:-$PROJECT_DIR}" rev-parse --show-toplevel 2>/dev/null || true)
-if [ -n "$TOP" ]; then
+if [ -n "$TOP" ] && [ "$TOP" != "$(git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null)" ]; then
   OURS=$(common_dir "$PROJECT_DIR")
   [ -n "$OURS" ] && [ "$(common_dir "$TOP")" = "$OURS" ] && WORK_DIR="$TOP"
 fi

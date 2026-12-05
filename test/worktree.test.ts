@@ -473,6 +473,19 @@ describe("worktree-remove --merged", () => {
     expect(hasBranch(repo, "feature/unshipped")).toBe(true);
   });
 
+  // A tag of the same name makes git print the branch's short name as heads/<name>.
+  it("drops a shipped branch left with no worktree when a tag shares its name", () => {
+    const repo = repoWithOrigin();
+    git(repo, "push", "-q", "origin", "main");
+    const shipped = worktreeWithCommit(repo, "tagged-orphan");
+    git(repo, "worktree", "remove", ".worktrees/tagged-orphan");
+    git(repo, "tag", "feature/tagged-orphan", shipped.tip);
+
+    const { status, stderr } = remove(repo, `echo ${shipped.tip}`, "--merged");
+    expect(status, stderr).toBe(0);
+    expect(hasBranch(repo, "feature/tagged-orphan")).toBe(false);
+  });
+
   it("keeps a branch left with no worktree when gh cannot answer, and says so", () => {
     const repo = repoWithOrigin();
     git(repo, "push", "-q", "origin", "main");

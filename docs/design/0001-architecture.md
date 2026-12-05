@@ -1095,8 +1095,15 @@ port.
 **The turn-end gate checks the session's worktree.** A session started in the main checkout that
 works in `.worktrees/<name>` had the clean main checkout checked, so its changes never met the
 gate. The gate now checks the worktree `AGENT_CWD` sits in when that worktree shares the project's
-git directory. Its commands still come from the project's own `quality.toml`: the worktree's copy
-sits below the session's checkout, where a sandboxed command can write it (decision 34).
+git directory and is not the project's own checkout. Its commands still come from the project's
+own `quality.toml`: the worktree's copy sits below the session's checkout, where a sandboxed command
+can write it (decision 34).
+
+- **Which hosts this reaches.** `AGENT_CWD` is the payload's `cwd` on Claude Code, Codex and
+  Cursor, and the plugin process's working directory on opencode. Mistral Vibe's adapter sets it to
+  the project directory, so there the gate still checks the main checkout. Whether a host's `cwd`
+  follows a `cd` the agent ran is not in the capability matrix, and a session that edits a worktree
+  through `git -C` or absolute paths without changing directory still has the main checkout checked.
 
 - **Also from the template:** the dirty files reach the commands NUL-separated, since plain `xargs`
   split a name at spaces and failed on a quote, which read as a lint failure. The formatter's
@@ -1116,19 +1123,24 @@ script takes an optional start point and the skill passes `HEAD`.
   repository that added its remote later has none.
 - **Rejected:** decision 33's `gh repo view`. It would make every create depend on a signed-in
   `gh`, which only the merged-PR question needs.
-- **Cost accepted:** an unreachable origin fails the create, as the template's script does. Passing
-  `HEAD` as the start point creates one offline.
+- **Cost accepted:** an unreachable origin fails the create, as the template's script does, and so
+  does a sandbox that blocks the network to origin. Passing `HEAD` as the start point creates one
+  offline.
+- **Cost accepted:** commits on the local default branch that origin does not have are not in a new
+  worktree. Passing the branch's name as the start point includes them.
 
 **`worktree-remove.sh` counts a merged head past the tip.** This reverses the last cost decision
 33 accepted. A merged pull request whose head descends from the worktree's tip, because the forge
 added a commit (an accepted suggestion, "Update branch"), now counts as shipping it. The head is
-fetched by its id when the clone lacks it; GitHub serves a pull request's head under
-`refs/pull/<n>/head` after the branch is deleted. origin's copy is deleted while it still sits at
-that head. Only ids `gh` returns as hex reach the fetch.
+fetched by its id when the clone lacks it. Verified 2026-12-05 on this repository: PR #40's branch
+is gone, GitHub still holds its head under `refs/pull/40/head`, and a shallow clone fetched that
+head by id. origin's copy is deleted while it still sits at that head. Only ids `gh` returns as hex
+reach the fetch.
 
 - **`--merged` also drops branches with no worktree**, as the template's script does: a
   `<prefix>/` branch a merged pull request shipped, left behind by a worktree removed by hand or a
-  removal that kept the branch. One `gh` cannot answer for is kept, and `--merged` exits 1.
+  removal that kept the branch. One `gh` cannot answer for is kept, and `--merged` exits 1. Each
+  such branch costs one `gh` call, and the pass starts with `git worktree prune`.
 - **Cost accepted:** a forge that serves no merged head by its id leaves that worktree kept, as
   before.
 
@@ -1149,7 +1161,20 @@ that head. Only ids `gh` returns as hex reach the fetch.
 - **`protect-generated`, `validate-file-naming`, `convention-spot-check` and `comment-pruner`**
   changed only to skip worker sessions. Decision 18 already left them out.
 - **`pr-size.yml`, `quality.yml` and `pr-state-labels.yml`** are the template's own CI, and the
-  first two build the binary. A project's CI is its own.
+  first two build the binary. A project's CI is its own. `pr-state-labels.yml` would also need
+  labels each repository creates by hand.
+- **Three git-safety rules the template has and agentspine does not.** These differences are older
+  than this tracking: the template had them at `c925186`.
+  - The template's `--force\b` also blocks `--force-with-lease`. A lease refuses to overwrite a
+    commit the pusher has not fetched, which is the loss the force rule exists to prevent.
+  - It blocks `rm -rf` on any path. Decision 27 weighs a false block against a miss, and that rule
+    would refuse `rm -rf node_modules` and every build-output cleanup.
+  - Neither guard reads a `gh api` call that writes a ref. Branch protection on the forge is the
+    control for that.
+
+  A refspec that starts with `+` and names a feature branch force-pushes it past both guards. Read
+  as a force push, it false-blocked a tag push whose name a `date +%Y` substitution builds, because
+  the split arguments keep a substitution's text.
 
 The triage behind this decision also found that git-safety let a push name the trunk as a
 refspec's destination (`HEAD:main`, `:main`, `+main`, `refs/heads/main`), a gap since the first
