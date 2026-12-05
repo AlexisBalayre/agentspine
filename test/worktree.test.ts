@@ -374,7 +374,7 @@ describe("worktree-remove --merged", () => {
     expect(originHas(repo, "feature/shipped")).toBe(false);
     expect(existsSync(open.dir)).toBe(true);
     expect(hasBranch(repo, "feature/open")).toBe(true);
-    expect(stderr).toContain("Kept .worktrees/open: no PR merged into main has its tip as head");
+    expect(stderr).toContain("Kept .worktrees/open: no PR merged into main holds its tip");
     expect(existsSync(path.join(repo, ".worktrees/other"))).toBe(true);
   });
 
@@ -413,6 +413,76 @@ describe("worktree-remove --merged", () => {
     expect(stderr).toContain("Kept .worktrees/a-stale: git cannot read it as a worktree");
     expect(existsSync(stale.dir)).toBe(true);
     expect(existsSync(shipped.dir)).toBe(false);
+  });
+
+  /**
+   * The forge added a commit to the PR (a suggestion, an update from the base) before merging, so
+   * the merged head descends from the worktree's tip. `onOrigin` leaves origin's branch at that
+   * head; otherwise only the PR ref holds it, as after a forge deletes merged branches.
+   */
+  function shippedPastTip(onOrigin: boolean) {
+    const repo = repoWithOrigin();
+    git(repo, "push", "-q", "origin", "main");
+    const { dir } = worktreeWithCommit(repo, "suggested");
+    git(repo, "push", "-q", "origin", "feature/suggested");
+    const origin = path.join(repo, "..", "origin.git");
+    const forge = path.join(repo, "..", "forge");
+    spawnSync("git", ["clone", "-q", "-b", "feature/suggested", origin, forge]);
+    writeFileSync(path.join(forge, "suggestion.txt"), "applied\n");
+    git(forge, "add", "-A");
+    git(forge, "commit", "-qm", "Apply suggestion");
+    const head = git(forge, "rev-parse", "HEAD").stdout.trim();
+    git(forge, "push", "-q", "origin", "HEAD:refs/pull/1/head");
+    if (onOrigin) git(forge, "push", "-q", "origin", "HEAD:refs/heads/feature/suggested");
+    else git(origin, "update-ref", "-d", "refs/heads/feature/suggested");
+    return { repo, dir, head };
+  }
+
+  it.each([
+    ["deletes origin's copy at that head", true],
+    ["fetches that head by its id once the forge deleted the branch", false],
+  ])("removes a worktree whose merged PR head descends from its tip, and %s", (_label, onOrigin) => {
+    const { repo, dir, head } = shippedPastTip(onOrigin);
+    const { status, stderr } = remove(repo, `echo ${head}`, "--merged");
+    expect(status, stderr).toBe(0);
+    expect(existsSync(dir)).toBe(false);
+    expect(hasBranch(repo, "feature/suggested")).toBe(false);
+    expect(originHas(repo, "feature/suggested")).toBe(false);
+  });
+
+  it("keeps a worktree when a merged PR head does not hold its tip", () => {
+    const { repo, dir } = shippedPastTip(true);
+    const unrelated = git(repo, "rev-parse", "main").stdout.trim();
+    const { stderr } = remove(repo, `echo ${unrelated}`, "--merged");
+    expect(existsSync(dir)).toBe(true);
+    expect(stderr).toContain("no PR merged into main holds its tip");
+  });
+
+  it("drops a shipped branch left with no worktree, and keeps one no merged PR shipped", () => {
+    const repo = repoWithOrigin();
+    git(repo, "push", "-q", "origin", "main");
+    const shipped = worktreeWithCommit(repo, "by-hand");
+    worktreeWithCommit(repo, "unshipped");
+    git(repo, "worktree", "remove", ".worktrees/by-hand");
+    git(repo, "worktree", "remove", ".worktrees/unshipped");
+
+    const { status, stdout, stderr } = remove(repo, `echo ${shipped.tip}`, "--merged");
+    expect(status, stderr).toBe(0);
+    expect(stdout).toContain("Removing branch feature/by-hand");
+    expect(hasBranch(repo, "feature/by-hand")).toBe(false);
+    expect(hasBranch(repo, "feature/unshipped")).toBe(true);
+  });
+
+  it("keeps a branch left with no worktree when gh cannot answer, and says so", () => {
+    const repo = repoWithOrigin();
+    git(repo, "push", "-q", "origin", "main");
+    worktreeWithCommit(repo, "orphan");
+    git(repo, "worktree", "remove", ".worktrees/orphan");
+
+    const { status, stderr } = remove(repo, NO_GH, "--merged");
+    expect(status).toBe(1);
+    expect(hasBranch(repo, "feature/orphan")).toBe(true);
+    expect(stderr).toContain("Kept branch feature/orphan: gh could not say");
   });
 
   it("fails without removing anything when the fetch fails", () => {

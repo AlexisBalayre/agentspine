@@ -2,13 +2,15 @@
 # Remove worktrees made by worktree-create.sh, and their branches when no work is lost.
 #   .agents/scripts/worktree-remove.sh <name>...  ->  removes .worktrees/<name> and its branch
 #   .agents/scripts/worktree-remove.sh --merged   ->  the same for every worktree whose tip a merged
-#                                                     pull request shipped
+#                                                     pull request shipped, and every such <prefix>/
+#                                                     branch left with no worktree
 # A worktree with uncommitted or untracked files, a detached HEAD, or a branch outside <prefix>/
 # is kept; ignored files (.env, node_modules) go with it. Its branch is deleted once a pull request
-# merged into the default branch shipped its tip (and origin's copy too, while still at that tip),
-# or once origin's copy holds every commit; otherwise it is kept. A failed fetch keeps every
-# branch. --merged exits 1 when the fetch fails, removing nothing, or when gh cannot answer for a
-# worktree, which it keeps. The merged-PR check needs an authenticated `gh`.
+# merged into the default branch shipped its tip, as its head or an ancestor of it (and origin's
+# copy too, while still at that head), or once origin's copy holds every commit; otherwise it is
+# kept. A failed fetch keeps every branch. --merged exits 1 when the fetch fails, removing nothing,
+# or when gh cannot answer for a worktree or branch, which it keeps. The merged-PR check needs an
+# authenticated `gh`.
 # Branch prefix comes from .agents/worktree.env (default: feature).
 set -euo pipefail
 
@@ -38,6 +40,47 @@ git fetch --prune --quiet origin || { FETCHED=0; echo "Fetch failed: keeping eve
 # a stacked PR is, has not reached it yet.
 TRUNK=""
 [ "$FETCHED" = 1 ] && TRUNK=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name || true)
+
+# Prints the head of a PR merged into the default branch that holds the tip $2 of branch $1: the
+# tip itself, or a descendant when commits were added on the forge (a suggestion, an update from
+# the base). Prints nothing when no merged PR holds it, and fails when gh cannot answer. gh's
+# stderr stays visible, since only its error says why it could not answer.
+merged_head() {
+  local oids oid
+  oids=$(gh pr list --head "$1" --base "$TRUNK" --state merged --json headRefOid --jq '.[].headRefOid') || return 1
+  for oid in $oids; do
+    case "$oid" in '' | *[!0-9a-f]*) continue ;; esac
+    git cat-file -e "$oid^{commit}" 2>/dev/null || git fetch --quiet origin "$oid" 2>/dev/null || continue
+    if git merge-base --is-ancestor "$2" "$oid"; then
+      echo "$oid"
+      return 0
+    fi
+  done
+}
+
+# Deletes branch $1 at tip $2 once a merged PR shipped it, that PR's head given as $3 (empty when
+# none did), and origin's copy too while it still sits at that head; or once origin's copy holds
+# every commit. Otherwise keeps it; $4 is 1 when gh answered.
+drop_branch() {
+  local branch=$1 tip=$2 head=$3 checked=$4 remote_tip
+  remote_tip=$(git rev-parse -q --verify "refs/remotes/origin/$branch" || true)
+  if [ -n "$head" ]; then
+    git branch -D "$branch"
+    if [ "$remote_tip" = "$head" ]; then
+      # The lease has origin refuse the delete if the branch moved since the fetch.
+      git push --quiet --force-with-lease="refs/heads/$branch:$head" origin --delete "refs/heads/$branch" ||
+        echo "Kept origin/$branch: delete refused (see git's error above)" >&2
+    elif [ -n "$remote_tip" ]; then
+      echo "Kept origin/$branch: it moved past the merged tip" >&2
+    fi
+  elif [ -n "$remote_tip" ] && git merge-base --is-ancestor "$tip" "$remote_tip"; then
+    git branch -D "$branch"
+  elif [ "$checked" = 1 ]; then
+    echo "Kept branch $branch: no merged PR shipped it, and it has commits origin does not hold" >&2
+  else
+    echo "Kept branch $branch: it has commits origin does not hold, and gh could not say whether a merged PR shipped them" >&2
+  fi
+}
 
 if [ "$MERGED_ONLY" = 1 ]; then
   set --
@@ -77,17 +120,14 @@ for NAME in "$@"; do
   TIP=$(git rev-parse "refs/heads/$BRANCH")
   # A squash merge leaves the tip off the trunk, so only the forge knows it shipped. Without a
   # working gh that question gets no answer, and only origin's own copy can vouch for the branch.
-  # gh's stderr stays visible, since only its error says why it could not answer.
   CHECKED=0
-  SHIPPED=0
-  if [ "$FETCHED" = 1 ] && [ -n "$TRUNK" ] &&
-    MERGED_TIPS=$(gh pr list --head "$BRANCH" --base "$TRUNK" --state merged --json headRefOid --jq '.[].headRefOid'); then
+  HEAD_OID=""
+  if [ "$FETCHED" = 1 ] && [ -n "$TRUNK" ] && HEAD_OID=$(merged_head "$BRANCH" "$TIP"); then
     CHECKED=1
-    printf '%s\n' "$MERGED_TIPS" | grep -Fx "$TIP" >/dev/null && SHIPPED=1
   fi
-  if [ "$MERGED_ONLY" = 1 ] && [ "$SHIPPED" = 0 ]; then
+  if [ "$MERGED_ONLY" = 1 ] && [ -z "$HEAD_OID" ]; then
     if [ "$CHECKED" = 1 ]; then
-      echo "Kept $WORKTREE_DIR: no PR merged into $TRUNK has its tip as head (if the forge added commits to the PR, pull them and retry)" >&2
+      echo "Kept $WORKTREE_DIR: no PR merged into $TRUNK holds its tip" >&2
     else
       echo "Kept $WORKTREE_DIR: gh could not say whether a merged PR shipped its tip" >&2
       STATUS=1
@@ -105,23 +145,27 @@ for NAME in "$@"; do
 
   # A commit made in the worktree since the lookup is the branch's too, and no PR shipped it.
   NOW=$(git rev-parse "refs/heads/$BRANCH")
-  [ "$NOW" = "$TIP" ] || { TIP=$NOW; SHIPPED=0; }
-  REMOTE_TIP=$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)
-  if [ "$SHIPPED" = 1 ]; then
-    git branch -D "$BRANCH"
-    if [ "$REMOTE_TIP" = "$TIP" ]; then
-      # The lease has origin refuse the delete if the branch moved since the fetch.
-      git push --quiet --force-with-lease="refs/heads/$BRANCH:$TIP" origin --delete "refs/heads/$BRANCH" ||
-        echo "Kept origin/$BRANCH: delete refused (see git's error above)" >&2
-    elif [ -n "$REMOTE_TIP" ]; then
-      echo "Kept origin/$BRANCH: it moved past the merged tip" >&2
-    fi
-  elif [ -n "$REMOTE_TIP" ] && git merge-base --is-ancestor "$TIP" "$REMOTE_TIP"; then
-    git branch -D "$BRANCH"
-  elif [ "$CHECKED" = 1 ]; then
-    echo "Kept branch $BRANCH: no merged PR shipped it, and it has commits origin does not hold" >&2
-  else
-    echo "Kept branch $BRANCH: it has commits origin does not hold, and gh could not say whether a merged PR shipped them" >&2
-  fi
+  [ "$NOW" = "$TIP" ] || { TIP=$NOW; HEAD_OID=""; }
+  drop_branch "$BRANCH" "$TIP" "$HEAD_OID" "$CHECKED"
 done
+
+# A branch whose worktree went by hand, or whose removal kept the branch, has no worktree left to
+# list it, so --merged also drops those a merged PR shipped. The prune comes first: an entry whose
+# directory is gone still names a worktree, and git refuses to delete a branch one holds.
+if [ "$MERGED_ONLY" = 1 ]; then
+  git worktree prune
+  # fd 3, so gh and git inside the loop cannot read the list.
+  while read -r BRANCH WORKTREE <&3; do
+    [ -z "$WORKTREE" ] || continue
+    TIP=$(git rev-parse "refs/heads/$BRANCH")
+    if [ -z "$TRUNK" ] || ! HEAD_OID=$(merged_head "$BRANCH" "$TIP"); then
+      echo "Kept branch $BRANCH: gh could not say whether a merged PR shipped it" >&2
+      STATUS=1
+      continue
+    fi
+    [ -n "$HEAD_OID" ] || continue
+    echo "Removing branch $BRANCH: no worktree, and a merged PR shipped it"
+    drop_branch "$BRANCH" "$TIP" "$HEAD_OID" 1
+  done 3< <(git for-each-ref --format='%(refname:short) %(worktreepath)' "refs/heads/$PREFIX/")
+fi
 exit "$STATUS"
