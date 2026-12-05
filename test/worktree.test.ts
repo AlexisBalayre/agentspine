@@ -105,8 +105,11 @@ describe("worktree scripts", () => {
   /** origin holds `main` one commit past the checkout, which sits on another branch. */
   function repoBehindOrigin() {
     const repo = repoWithOrigin();
+    const origin = path.join(repo, "..", "origin.git");
+    // `git init --bare` names its HEAD after init.defaultBranch, which CI leaves at master.
+    git(origin, "symbolic-ref", "HEAD", "refs/heads/main");
     const ahead = path.join(repo, "..", "ahead");
-    spawnSync("git", ["clone", "-q", path.join(repo, "..", "origin.git"), ahead]);
+    spawnSync("git", ["clone", "-q", origin, ahead]);
     git(repo, "push", "-q", "origin", "HEAD:refs/heads/main");
     git(ahead, "pull", "-q", "origin", "main");
     writeFileSync(path.join(ahead, "new.txt"), "new\n");
