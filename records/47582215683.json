@@ -1,0 +1,170 @@
+{
+  "schema_version": 3,
+  "timestamp": "2026-12-05T23:29:58.064Z",
+  "repository": "AlexisBalayre/agentspine",
+  "run_id": "47582215683",
+  "run_url": "https://github.com/AlexisBalayre/agentspine/actions/runs/47582215683",
+  "actor": "AlexisBalayre",
+  "commit_sha": "05f87bab2ccd5cc198839b3dc6a7614d5f17bada",
+  "source": "pr",
+  "pr_number": 48,
+  "action": "review",
+  "reviewers_spawned": [
+    "correctness",
+    "security",
+    "conventions",
+    "maintainability",
+    "docs"
+  ],
+  "reviewers_returned": [
+    "correctness",
+    "security",
+    "conventions",
+    "maintainability",
+    "docs"
+  ],
+  "reviewers_skipped": [
+    "context",
+    "spec"
+  ],
+  "review_mode": "full",
+  "incremental_from_sha": null,
+  "review_depth": "standard",
+  "review_areas": [],
+  "prior_importants": [],
+  "findings": [
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "379, 385",
+      "area": "security",
+      "confidence": "high",
+      "tag": "important",
+      "description": "Both rules count only whitespace, `<`, `>` or end-of-line as the end of a word. The shell also ends a word at `)`, and `SPLIT_COMMANDS` does not split on `)`. So the last push in a plain subshell keeps a trailing `)` and passes both rules. For example, `(cd repo && git push --all)` splits on `&` into the line ` git push --all)`. That line matches `GIT_PREFIX` and lands in `$PUSHES`, but `--all)` fails `([[:space:]=<>]|$)`, so the push runs from a feature branch. `(cd repo && git push origin :)` and `(cd repo && git push origin HEAD:main)` also pass. The trunk-name half of this gap was already in the base. The PR adds `--all`, `--branches`, `--mirror` and `:` as new forms it claims to block, and all of them inherit the same gap.",
+      "body": "**A push that is the last command in a subshell gets past both push rules.**\n\nThe new comment says \"the shell ends a word at a redirect\", and that is why `<>` was added to the end-of-word classes. The shell also ends a word at `)`, but `SPLIT_COMMANDS` splits only on `;`, `|` and `&` (line 55). Take `(cd sub && git push --all)` run from a feature branch:\n\n1. The line reaches `$PUSHES` as ` git push --all)`.\n2. `--all)` fails `([[:space:]=<>]|$)`.\n3. `check_trunk` sees a feature branch. `SCOPED` has also turned `FOLLOW_CD` off because of the `(`.\n4. The hook exits 0, and the subshell pushes every branch, the trunk included.\n\n`(cd sub && git push origin :)` gets through the same way. So does `(cd sub && git push origin HEAD:main)` on the trunk rule, because `main)` fails `([[:space:]<>]|$)`. Agents write `(cd <dir> && ...)` all the time.\n\n```sh\nif printf '%s' \"$PUSHES\" | grep -qE \"[[:space:]]\\+?([^[:space:]]*:)?((refs/)?heads/)?$TRUNK([[:space:]<>]|$)\"; then\n...\nif printf '%s' \"$PUSHES\" | grep -qE -- \"(^|[[:space:]])--(all|branches|mirror)([[:space:]=<>]|$)|[[:space:]]\\+?:([[:space:]<>]|$)|...\"; then\n```\n\n<https://github.com/AlexisBalayre/agentspine/blob/05f87bab2ccd5cc198839b3dc6a7614d5f17bada/templates/agents/hooks/policies/git-safety.sh#L379-L385>\n\nThe trunk-name half of this gap was already in the base. This PR edited that same character class, though, and every form it adds inherits the gap. The fix is to add `)` to each end class: `([[:space:]<>)]|$)` on line 379, and `([[:space:]=<>)]|$)` / `([[:space:]<>)]|$)` on line 385. Inside a bracket expression `)` is a literal in both BSD and GNU ERE. Line 379 would read:\n\n```sh\nif printf '%s' \"$PUSHES\" | grep -qE \"[[:space:]]\\+?([^[:space:]]*:)?((refs/)?heads/)?$TRUNK([[:space:]<>)]|$)\"; then\n```\n\nThe line-385 suggestion on the abbreviated-flag finding already includes `)`. Test rows such as `(cd sub && git push --all)` and `(cd sub && git push origin HEAD:main)` would pin the fix.",
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "385",
+      "area": "security",
+      "confidence": "medium",
+      "tag": "important",
+      "description": "The new rule only matches the full spellings `--(all|branches|mirror)`. git's parse-options accepts any unique prefix of a long option. `git push` calls `parse_options(..., 0)`, which does not set `PARSE_OPT_KEEP_UNKNOWN_OPT`, so abbreviation stays on. Among push's options, `--al` can only mean `--all` (`--a` is ambiguous with `--atomic`), `--m`/`--mi`/`--mirr` can only mean `--mirror`, and `--b`/`--bra` can only mean `--branches`. So `git push --mirr origin` passes the policy from a feature branch. That mirror push overwrites the remote trunk, deletes remote refs that have no local counterpart, and implies `TRANSPORT_PUSH_FORCE`. The force rule (`--force|-f`) doesn't catch it either.",
+      "body": "**Abbreviated `--all` / `--branches` / `--mirror` get past the new rule.**\n\nThe rule matches the three flags only when spelled in full:\n\n```sh\n(^|[[:space:]])--(all|branches|mirror)([[:space:]=<>]|$)\n```\n\n`git push` parses its options with `parse_options(..., 0)`, which accepts any unique prefix of a long option (gitcli(7)). Among push's options:\n\n- `--al` resolves to `--all`. `--a` alone is ambiguous with `--atomic`, so git rejects it.\n- `--m`, `--mi`, `--mir` and `--mirr` resolve to `--mirror`.\n- `--b`, `--br` and so on resolve to `--branches`.\n\nSo `git push --mirr origin`, run from a feature branch, force-overwrites the remote trunk and prunes remote refs, because mirror implies force. The hook exits 0: neither the trunk rule nor the force rule matches. The CHANGELOG lists these three flags under Security as blocked, and an abbreviation is the same option to git.\n\n<https://github.com/AlexisBalayre/agentspine/blob/05f87bab2ccd5cc198839b3dc6a7614d5f17bada/templates/agents/hooks/policies/git-safety.sh#L383-L387>\n\nThe suggestion matches every unique prefix. It also adds `)` to the end classes (see the subshell finding). Test rows for `--al`, `--mirr` and `--bra` would pin it. Confidence is medium because git's behaviour comes from knowledge of its source and could not be run here.",
+      "suggestion": "if printf '%s' \"$PUSHES\" | grep -qE -- \"(^|[[:space:]])--(all?|b(r(a(n(c(h(es?)?)?)?)?)?)?|m(i(r(r(or?)?)?)?)?)([[:space:]=<>)]|$)|[[:space:]]\\+?:([[:space:]<>)]|$)|[[:space:]]\\+?([^[:space:]-][^[:space:]]*)?\\*\"; then"
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "383-387",
+      "area": "security",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "Git config passed with `-c` triggers the same matching or mirror push with no flag or refspec on the line, and the new rule misses it: `git -c push.default=matching push origin`, `git -c remote.origin.push=: push origin` (the `:` follows `=`, not whitespace), and `git -c remote.origin.mirror=true push origin`. These forms aren't in the PR's list, but they reach the trunk without naming it.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "383-386",
+      "area": "docs",
+      "confidence": "high",
+      "tag": "nit",
+      "description": "The comment says \"a refspec holding a glob\", but the glob alternative blocks any non-option word containing `*`. That includes tag-only globs like `'refs/tags/*'`, which the file elsewhere treats as safe tag pushes, and push-option values given as their own word (`-o ci.skip*`). The block message \"every matching branch can reach main\" is then wrong for those cases. These fail safe, but the comment and message should say what actually matches.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "CHANGELOG.md",
+      "line": "19-21",
+      "area": "docs",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The entry lists the redirect case (`HEAD:main>/dev/null`) as a push that reaches the trunk \"without naming it as a word\". That case does name the trunk: it is a bypass fix to the trunk-naming rule in the previous bullet, and would read more accurately there.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "385",
+      "area": "maintainability",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "One `grep -qE` packs three unrelated rules (flags, the bare `:` refspec, globs) into a single alternation, and the end-of-word tail and `[[:space:]]\\+?` prefix are repeated by hand across lines 379 and 385. Any boundary fix (such as adding `)`) has to be made in four places. Named pattern variables, or three separate greps, would keep them in sync.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "375-378",
+      "area": "docs",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The rewritten comment still lists every refspec form (`main`, `+main`, `HEAD:main`, `:main`, ...), which the test labels and the CHANGELOG already list. Only the `--follow-tags`, `heads/` resolution and redirect sentences carry a non-obvious why (AGENTS.md comment rule).",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "230",
+      "area": "security",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "`GIT_PREFIX` allows only wrappers, flags, durations and assignments before `git`. A push after a shell keyword or grouping token (`(git push --all)`, `{ git push --all; }`, `if ...; then git push origin main; fi`, `! git push --force`) never reaches `$PUSHES`, so every push rule skips it, the new ones included.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "44-61",
+      "area": "security",
+      "confidence": "medium",
+      "tag": "pre-existing",
+      "description": "`SPLIT_COMMANDS` keeps backslash escapes, and quote stripping leaves ANSI-C `$'...'` quoting in place. So `git push origin \\:`, `git push --\\all origin`, `git push $'--mirror' origin` and `ma\\in` reach the rules un-normalised, while the shell hands git the plain word.",
+      "body": null,
+      "suggestion": null
+    }
+  ],
+  "refuted_findings": [],
+  "process_issues": [
+    {
+      "component": "platform",
+      "description": "Every Bash tool call failed with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`, so `gh pr diff`, `gh pr view` and `git diff` were unavailable to the orchestrator and to every reviewer. The changed-file list was rebuilt by grepping the tree (git-safety.sh, test/claude-code-adapter.test.ts, CHANGELOG.md), not read from the PR. A changed file outside those three may have gone unreviewed, and the spec-source check could not read closing keywords from the PR body, so review-spec was not considered."
+    },
+    {
+      "component": "orchestrator",
+      "description": "The §2 second freshness assertion (HEAD vs the PR's headRefOid) could not run because Bash was unavailable. The head was taken from .git/refs/heads/feat/git-safety-push-forms (05f87bab2ccd5cc198839b3dc6a7614d5f17bada) and not compared with GitHub."
+    }
+  ],
+  "comments_posted_actual": 2,
+  "is_error": false,
+  "incomplete_reason": null,
+  "cost_usd": 2.5001331000000007,
+  "duration_ms": 307167,
+  "num_turns": 24,
+  "tokens": {
+    "input": 26,
+    "output": 14629,
+    "cache_read": 645459,
+    "cache_creation": 64888,
+    "total": 725002
+  },
+  "model_usage": [
+    {
+      "model": "claude-opus-5-5",
+      "input": 58,
+      "output": 51546,
+      "cache_read": 972653,
+      "cache_creation": 171103,
+      "cost_usd": 2.2758616000000003
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "input": 20,
+      "output": 5835,
+      "cache_read": 168090,
+      "cache_creation": 59629,
+      "cost_usd": 0.2242715
+    }
+  ],
+  "permission_denials": []
+}
