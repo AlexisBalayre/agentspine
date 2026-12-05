@@ -1,0 +1,160 @@
+{
+  "schema_version": 3,
+  "timestamp": "2026-12-05T21:57:11.270Z",
+  "repository": "AlexisBalayre/agentspine",
+  "run_id": "47573619187",
+  "run_url": "https://github.com/AlexisBalayre/agentspine/actions/runs/47573619187",
+  "actor": "AlexisBalayre",
+  "commit_sha": "f374aa9fb0e3f800eeee28013586f06883d5ac4e",
+  "source": "pr",
+  "pr_number": 46,
+  "action": "review",
+  "reviewers_spawned": [
+    "correctness",
+    "security",
+    "conventions",
+    "docs",
+    "maintainability"
+  ],
+  "reviewers_returned": [
+    "correctness",
+    "security",
+    "conventions",
+    "docs",
+    "maintainability"
+  ],
+  "reviewers_skipped": [
+    "context",
+    "spec"
+  ],
+  "review_mode": "full",
+  "incremental_from_sha": null,
+  "review_depth": "standard",
+  "review_areas": [],
+  "prior_importants": [],
+  "findings": [
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "379",
+      "area": "security",
+      "confidence": "high",
+      "tag": "important",
+      "description": "The new regex allows only an optional `refs/heads/` prefix before the trunk name. Git also resolves the shorter `heads/<trunk>` to the trunk on the remote, so `git push origin HEAD:heads/main`, `:heads/main`, `+HEAD:heads/main` and `heads/main` still update or delete the trunk from any branch.",
+      "body": "This PR's stated intent (and the CHANGELOG's Security entry) is that a push naming the trunk as a refspec's destination is blocked. But git resolves a push destination that does not start with `refs/` against the remote's refs using `ref_rev_parse_rules`, which includes `refs/%.*s`. So `heads/main` matches `refs/heads/main` as a strong match (`match_explicit` → `count_refspec_match` → `refname_match` in git's `remote.c`/`refs.c`).\n\nThe regex accepts only `refs/heads/` or nothing between the optional `src:` part and `$TRUNK`:\n\n```sh\nif printf '%s' \"$PUSHES\" | grep -qE \"[[:space:]]\\+?([^[:space:]]*:)?(refs/heads/)?$TRUNK([[:space:]]|$)\"; then\n```\n\nSo all of these exit 0 from a feature branch:\n- `git push origin HEAD:heads/main` updates the trunk.\n- `git push origin :heads/main` deletes the trunk.\n- `git push origin +HEAD:heads/main` force-updates the trunk.\n\n`check_trunk` does not catch them, because it returns early off the trunk (line 335). The force rule at line 246 doesn't either, because it only matches `--force`/`-f`.\n\nhttps://github.com/AlexisBalayre/agentspine/blob/f374aa9fb0e3f800eeee28013586f06883d5ac4e/templates/agents/hooks/policies/git-safety.sh#L375-L381\n\nMaking `refs/` optional in front of `heads/` covers both spellings. It still lets `refs/tags/main`, `tags/main`, `feat/main` and `main:feat/x` through. A test row such as `[\"as a partly qualified destination\", \"git push origin HEAD:heads/main\"]` in the block list at `test/claude-code-adapter.test.ts:197-211` would pin it, and the comment at lines 375-378 could list `heads/main` next to `refs/heads/main`.",
+      "suggestion": "if printf '%s' \"$PUSHES\" | grep -qE \"[[:space:]]\\+?([^[:space:]]*:)?((refs/)?heads/)?$TRUNK([[:space:]]|$)\"; then"
+    },
+    {
+      "file": "test/claude-code-adapter.test.ts",
+      "line": "217",
+      "area": "correctness",
+      "confidence": "high",
+      "tag": "nit",
+      "description": "The allow case \"whose name a substitution builds with a plus sign\" (`git push origin \"v$(date +%Y)\"`) checks nothing about the new `\\+?` part of the regex. The trunk name never appears in that line, so the old and new regex both allow it; `git push origin +feat/x` would actually test that a leading `+` before a non-trunk name is allowed. The label also reads ungrammatically in the \"allows a refspec that pushes %s\" template.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "test/claude-code-adapter.test.ts",
+      "line": "197-211",
+      "area": "docs",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The test title \"still blocks a push that names the trunk %s\" is wrong for the six new cases (lines 203-208), which the old rule did not block, and the labels at 204 (\"as a fully qualified ref\") and 205 (\"as a qualified destination\") are near-duplicates that don't say how they differ.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "375-378",
+      "area": "docs",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The new comment sentence mostly lists refspec forms the regex and tests already show, and the carried-over `--follow-tags` clause now sits next to an unrelated point; the comment could be shortened to the non-obvious why: the rule matches the push's destination, not the current branch.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "24, 379",
+      "area": "correctness",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "`$TRUNK` comes from `.env` and goes into the `grep -E` pattern unescaped, as it did before this PR. A `.` over-matches, a `|` breaks the anchoring, and a value that makes the pattern invalid (e.g. `main(`) makes grep exit 2, which the `if` reads as no match, so every trunk push is allowed.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "379",
+      "area": "security",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "Pushes that move the trunk without naming it are not blocked from a feature branch: `--all`, `--mirror`, the matching refspec `:`, glob refspecs like `'refs/heads/*:refs/heads/*'`, and a plain `git push` with a configured `remote.<name>.push`.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "246",
+      "area": "security",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "The force-push rule matches only `--force` and `-f`, so `git push origin +feat/x`, `--force-with-lease`, `--mirror` and combined short flags like `-uf` force-push without being blocked, even though the PR's comment now names `+` as a force form.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "49, 379",
+      "area": "security",
+      "confidence": "medium",
+      "tag": "pre-existing",
+      "description": "The trunk name escapes the rule when written with a backslash (`git push origin HEAD:ma\\in`), which the splitter keeps but the shell removes. It also escapes when a redirect is attached with no space (`git push origin main>/dev/null`), because the regex needs whitespace or end of line after `$TRUNK`.",
+      "body": null,
+      "suggestion": null
+    }
+  ],
+  "refuted_findings": [],
+  "process_issues": [
+    {
+      "component": "platform",
+      "description": "Every Bash call failed with 'apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied', including `git rev-parse HEAD` and `gh pr view`. The orchestrator and every reviewer worked with Read/Grep/Glob only."
+    },
+    {
+      "component": "orchestrator",
+      "description": "Without Bash, `gh pr view`/`gh pr diff` could not run. The PR title, body, closing issues and comment threads went unread, so spec sources were not checked and review-spec was not spawned. The changed-file set was worked out from the `.claude-pr-agents/` copy and the in-tree test/CHANGELOG. The second freshness check (HEAD vs headRefOid) could not run; the local branch ref reads f374aa9fb0e3f800eeee28013586f06883d5ac4e."
+    }
+  ],
+  "comments_posted_actual": 1,
+  "is_error": false,
+  "incomplete_reason": null,
+  "cost_usd": 2.0973278000000004,
+  "duration_ms": 240806,
+  "num_turns": 19,
+  "tokens": {
+    "input": 20,
+    "output": 11298,
+    "cache_read": 418037,
+    "cache_creation": 74154,
+    "total": 503509
+  },
+  "model_usage": [
+    {
+      "model": "claude-opus-5-5",
+      "input": 58,
+      "output": 33329,
+      "cache_read": 872002,
+      "cache_creation": 161103,
+      "cost_usd": 1.8691894000000004
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "input": 20,
+      "output": 6487,
+      "cache_read": 153459,
+      "cache_creation": 59153,
+      "cost_usd": 0.2281384
+    }
+  ],
+  "permission_denials": []
+}
