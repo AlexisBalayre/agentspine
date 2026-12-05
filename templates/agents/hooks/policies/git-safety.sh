@@ -374,9 +374,9 @@ fi
 
 # Naming the trunk as a refspec pushes it, whatever branch the push is made from, and
 # `--follow-tags` carries the trunk alongside the tag rather than instead of it. The trunk is
-# the destination of `HEAD:main`, `:main` (a delete), `+main` and `refs/heads/main` as much as of
-# `main`.
-if printf '%s' "$PUSHES" | grep -qE "[[:space:]]\+?([^[:space:]]*:)?(refs/heads/)?$TRUNK([[:space:]]|$)"; then
+# the destination of `HEAD:main`, `:main` (a delete), `+main`, `refs/heads/main` and
+# `heads/main`, which git resolves under `refs/`, as much as of `main`.
+if printf '%s' "$PUSHES" | grep -qE "[[:space:]]\+?([^[:space:]]*:)?((refs/)?heads/)?$TRUNK([[:space:]]|$)"; then
   block "direct push to $TRUNK. Open a pull request instead."
 fi
 

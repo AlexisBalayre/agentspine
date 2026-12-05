@@ -202,6 +202,7 @@ describe("git-safety tells running a command from naming one", () => {
     ["after another command", `npm test && ${PHRASE}`],
     ["as a refspec's destination", "git push origin HEAD:main"],
     ["as a fully qualified ref", "git push origin refs/heads/main"],
+    ["as a partly qualified ref", "git push origin HEAD:heads/main"],
     ["as a qualified destination", "git push origin HEAD:refs/heads/main"],
     ["with an empty source, which deletes it", "git push origin :main"],
     ["as a forced refspec", "git push origin +HEAD:main"],
@@ -214,6 +215,7 @@ describe("git-safety tells running a command from naming one", () => {
     ["to its own branch", "git push origin HEAD:feat/x"],
     ["from the trunk to another branch", "git push origin main:feat/x"],
     ["to a tag that shares the trunk's name", "git push origin refs/tags/main"],
+    ["to a partly qualified tag that shares the trunk's name", "git push origin tags/main"],
     ["whose name a substitution builds with a plus sign", 'git push origin "v$(date +%Y)"'],
   ])("allows a refspec that pushes %s", (_label, command) => {
     expect(run(repoOn("feat/x"), command).status).toBe(0);

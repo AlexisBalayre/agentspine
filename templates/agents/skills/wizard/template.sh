@@ -83,7 +83,7 @@ pause() {
 
 # confirm "question" is a y/N gate; returns success on yes.
 # The example stage calls neither confirm nor set_var, so shellcheck reads both as dead code.
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 confirm() {
   local reply=""
   printf '  %s? %s [y/N] ' "$YELLOW" "$1"
@@ -174,7 +174,7 @@ set_secret() {
 }
 
 # set_var NAME VALUE sets a GitHub Actions repo variable (non-secret).
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 set_var() {
   local name="$1" value="$2"
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then

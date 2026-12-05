@@ -13,9 +13,9 @@ workflow and committing the deletion, then re-running
 ### Security
 
 - git-safety blocks a push that names the trunk as a refspec's destination. From any branch,
-  `git push origin HEAD:main` updated the trunk, `:main` deleted it, `refs/heads/main` reached it,
-  and `+HEAD:main` or `+main` force-pushed it, because the rule only matched the trunk's name on
-  its own.
+  `git push origin HEAD:main` updated the trunk, `:main` deleted it, `refs/heads/main` and
+  `heads/main` reached it, and `+HEAD:main` or `+main` force-pushed it, because the rule only
+  matched the trunk's name on its own.
 
 ## 0.2.0 — 2026-10-18
 
