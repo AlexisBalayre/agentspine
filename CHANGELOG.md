@@ -17,7 +17,8 @@ workflow and committing the deletion, then re-running
   `heads/main` reached it, and `+HEAD:main` or `+main` force-pushed it, because the rule only
   matched the trunk's name on its own.
 - git-safety blocks a push that reaches the trunk without naming it as a word: a trunk refspec
-  followed straight by a redirect (`HEAD:main>/dev/null`), `--all`, `--branches`, `--mirror`, the
+  followed straight by a redirect (`HEAD:main>/dev/null`) or by the `)` closing a subshell,
+  `--all`, `--branches` and `--mirror` (or any prefix git accepts for them, such as `--mirr`), the
   matching refspec `:`, and a refspec holding a glob. Push the branch by name instead.
 
 ## 0.2.0 — 2026-10-18

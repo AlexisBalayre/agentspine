@@ -204,6 +204,7 @@ describe("git-safety tells running a command from naming one", () => {
     ["as a fully qualified ref", "git push origin refs/heads/main"],
     ["as a partly qualified ref", "git push origin HEAD:heads/main"],
     ["right before a redirect", "git push origin HEAD:main>/dev/null"],
+    ["at the end of a subshell", "(cd sub && git push origin HEAD:main)"],
     ["as a qualified destination", "git push origin HEAD:refs/heads/main"],
     ["with an empty source, which deletes it", "git push origin :main"],
     ["as a forced refspec", "git push origin +HEAD:main"],
@@ -233,6 +234,12 @@ describe("git-safety tells running a command from naming one", () => {
     ["the matching branches", "git push origin :"],
     ["a glob refspec", "git push origin 'refs/heads/*:refs/heads/*'"],
     ["a forced glob refspec", "git push origin '+refs/heads/*:refs/heads/*'"],
+    ["every branch, abbreviated", "git push --al origin"],
+    ["every branch, by the newer flag abbreviated", "git push --bra origin"],
+    ["a mirror, abbreviated", "git push --mirr origin"],
+    ["a mirror, by its shortest prefix", "git push --m origin"],
+    ["every branch, at the end of a subshell", "(cd sub && git push --all)"],
+    ["the matching branches, at the end of a subshell", "(cd sub && git push origin :)"],
   ])("blocks a push of %s, which reaches the trunk without naming it", (_label, command) => {
     const result = run(repoOn("feat/x"), command);
     expect(result.status).toBe(2);
