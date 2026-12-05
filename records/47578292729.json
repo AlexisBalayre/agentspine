@@ -1,0 +1,164 @@
+{
+  "schema_version": 3,
+  "timestamp": "2026-12-05T22:45:22.896Z",
+  "repository": "AlexisBalayre/agentspine",
+  "run_id": "47578292729",
+  "run_url": "https://github.com/AlexisBalayre/agentspine/actions/runs/47578292729",
+  "actor": "AlexisBalayre",
+  "commit_sha": "3ae3097c9d71ba7e40c1a2ba7b660b9e96225054",
+  "source": "pr",
+  "pr_number": 46,
+  "action": "review",
+  "reviewers_spawned": [
+    "correctness",
+    "security",
+    "conventions",
+    "maintainability",
+    "docs"
+  ],
+  "reviewers_returned": [
+    "correctness",
+    "security",
+    "conventions",
+    "maintainability",
+    "docs"
+  ],
+  "reviewers_skipped": [
+    "context",
+    "spec"
+  ],
+  "review_mode": "incremental",
+  "incremental_from_sha": "f374aa9fb0e3f800eeee28013586f06883d5ac4e",
+  "review_depth": "standard",
+  "review_areas": [],
+  "prior_importants": [],
+  "findings": [
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "375-378",
+      "area": "docs",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The new comment on the direct-push rule is accurate but hard to parse: \"which git resolves under `refs/`, as much as of `main`\" dangles, `+main` is a force marker rather than a destination form, and it says literal `main` where the rest of the file says `<trunk>`. One possible rewrite: \"A refspec naming the trunk pushes it from any branch: `main`, `+main`, `HEAD:main`, `:main` (a delete), `refs/heads/main`, and `heads/main` (git resolves it under `refs/`).\"",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "379",
+      "area": "correctness",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "Some pushes update the trunk without naming it as a word, and the direct-push rule does not block them from a feature branch. Examples: `git push --all origin`, `--branches`, `--mirror`, `git push origin :`, `git push origin 'refs/heads/*:refs/heads/*'`, or a `remote.origin.push` config followed by a bare `git push origin`. The base rule missed these too.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "379",
+      "area": "security",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "A trunk refspec followed directly by a redirect is not blocked from a feature branch, e.g. `git push origin HEAD:main>/dev/null`. The pattern accepts only whitespace or end of line after the trunk name, but the shell ends the word at `>` or `<`. Ending the pattern with `([[:space:]<>]|$)` would close this.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "49",
+      "area": "security",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "A backslash escape (`HEAD:ma\\in`), a line continuation (`git push origin \\` then a newline and `HEAD:main`), or ANSI-C quoting hides a trunk refspec, or a `--force` on the next line, from every git rule. SPLIT_COMMANDS keeps the backslash and treats backslash-newline as the end of a command, while the shell joins or unescapes them.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "230",
+      "area": "security",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "None of the git rules see a git command that GIT_PREFIX does not expect to start a line. Examples: `(git push origin main)`, `{ git push origin main; }`, `if true; then git push origin main; fi`, `\\git push ...`, `echo HEAD:main | xargs git push origin`, or a variable destination like `T=main; git push origin HEAD:$T`.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "379",
+      "area": "correctness",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "`$TRUNK` from `.env` is put into the ERE unescaped. A trunk name containing `.`, `+`, `(` or `|` changes the pattern: `.` over-blocks, `c++` never matches itself, and an unbalanced `(` makes grep exit 2, which reads as no block. It gives a `.env` writer no new power, since that writer can already change GIT_TRUNK.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/hooks/policies/git-safety.sh",
+      "line": "379",
+      "area": "correctness",
+      "confidence": "high",
+      "tag": "pre-existing",
+      "description": "The direct-push rule scans the whole push line, git's global options included. So `git -C main push origin feat/x` is blocked when the `-C` directory is literally named after the trunk, as in a `repo/main`, `repo/feature` worktree layout. The base rule matched the same way.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/skills/wizard/template.sh",
+      "line": "85",
+      "area": "docs",
+      "confidence": "medium",
+      "tag": "pre-existing",
+      "description": "The comment explaining why both `confirm` and `set_var` disable shellcheck's dead-code checks sits only above `confirm`. The identical disable on `set_var` at line 177 has no reason of its own beside it.",
+      "body": null,
+      "suggestion": null
+    }
+  ],
+  "refuted_findings": [],
+  "process_issues": [
+    {
+      "component": "platform",
+      "description": "Every Bash call failed with 'apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied', including plain `ls` and `git status`. So no `git diff`, `gh pr diff`, `gh pr view` or `git show` could run. The review compared the PR's snapshot copies under .claude-pr-agents/ with the in-tree base copies using Read and Grep. That covers the whole PR (two files), which is a superset of the incremental delta. No reviewer could run the regex or the tests."
+    },
+    {
+      "component": "orchestrator",
+      "description": "Could not read the prior record (records/47573619187.json on origin/ci/review-metrics) because `git show` was unavailable. prior_importants is therefore empty: it was not evaluated, and that does not mean there were no prior importants. Reviewers were told to tag anything that predates the PR as pre-existing."
+    },
+    {
+      "component": "orchestrator",
+      "description": "Skipped the second freshness assertion (HEAD vs the PR's headRefOid) and could not read the PR title, body, comments or closing issues (`gh pr view` unavailable). review-spec was therefore not gated in: no spec source could be found. Unresolved threads were not part of the steering. review-context was skipped because no spec, protocol or infra surface was touched."
+    }
+  ],
+  "comments_posted_actual": 0,
+  "is_error": false,
+  "incomplete_reason": null,
+  "cost_usd": 1.7431566,
+  "duration_ms": 193639,
+  "num_turns": 18,
+  "tokens": {
+    "input": 18,
+    "output": 10656,
+    "cache_read": 377117,
+    "cache_creation": 57887,
+    "total": 445678
+  },
+  "model_usage": [
+    {
+      "model": "claude-opus-5-5",
+      "input": 38,
+      "output": 31351,
+      "cache_read": 609851,
+      "cache_creation": 126227,
+      "cost_usd": 1.5539382
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "input": 18,
+      "output": 4620,
+      "cache_read": 132524,
+      "cache_creation": 51892,
+      "cost_usd": 0.1892184
+    }
+  ],
+  "permission_denials": []
+}
