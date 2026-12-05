@@ -8,6 +8,28 @@ rewrites an existing workflow, so upgrading a scaffolded repository's review mea
 workflow and committing the deletion, then re-running
 `npx agentspine --yes --packs ci-review,<every other pack it uses>`.
 
+## Unreleased
+
+### Changed
+
+- `worktree-create.sh` branches from origin's default branch, read from the remote, instead of
+  whatever the checkout has out, and without tracking it. A repository with no origin, or an empty
+  one, branches from HEAD and says so; an unreachable origin fails the create. An optional second
+  argument names another start point: `implement-spec` passes `HEAD` to branch a ticket off its
+  integration branch, and `HEAD` also creates a worktree offline.
+- `worktree-remove.sh` counts a merged pull request whose head descends from the worktree's tip,
+  as after an accepted suggestion or "Update branch", instead of keeping that worktree.
+  `--merged` also deletes a shipped `<prefix>/` branch that no worktree lists any more.
+- The turn-end gate drops the formatter's output and shows the last 40 lines of a failing lint.
+
+### Fixed
+
+- The turn-end gate checks the worktree a session works in when the session started in the main
+  checkout, which used to check the clean main checkout and let the worktree's changes through.
+  Its commands still come from the project's own `quality.toml`.
+- The turn-end gate hands a file name holding a space or a quote to the lint command whole, where
+  it used to split it or fail and report a lint failure.
+
 ## 0.2.0 — 2026-10-18
 
 ### Added

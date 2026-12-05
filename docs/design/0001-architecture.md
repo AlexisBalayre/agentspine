@@ -396,6 +396,7 @@ host-neutral rewrite would have to invent (decision 7).
 ## 20. Worktree scripts, finally in core
 
 Amended by decision 33: `worktree-clean.sh` is gone; `worktree-remove.sh --merged` does its job.
+Amended by decision 35: `worktree-create.sh` branches from origin's default branch.
 
 Date: 2026-09-17
 
@@ -973,6 +974,8 @@ lockfile on purpose.
 
 ## 33. `worktree-clean.sh` folds into `worktree-remove.sh --merged`
 
+Amended by decision 35: a merged head that descends from the tip counts as shipping it.
+
 Date: 2026-10-18
 
 The template retired `worktree-clean.sh` for `worktree-remove.sh --merged`, and agentspine follows.
@@ -1074,3 +1077,80 @@ the unbounded read took 8 seconds on a sparse 1 GiB `.env` on macOS.
   and Claude Code then lets the call through. So can any file a hook reads that the sandbox can
   write. `"onFailure": "block"` would close it, but makes every failing or timed-out hook block the
   call, against the adapters' rule of failing open (decision 12).
+
+## 35. Tracking the December 2026 template's hooks and scripts
+
+Date: 2026-12-05
+
+The template moved a long way between its #49 (`c925186`), the last commit decisions 29 to 33
+tracked, and its #303 (`29b8b4b`). Its shell hooks and scripts became subcommands of a Rust binary,
+`claude-hooks`, fetched from a release. It grew a lead session that drives worker sessions through
+tmux, and it now ships its skills, review agents and hooks as Claude Code plugins. None of that
+can be emitted: the output is markdown and POSIX shell (decision 1), and plugins, tmux-driven
+sessions and a status line are one host's features. What can come across is the policy the binary
+carries, most of which the template first wrote in shell (its #72) before porting it. This decision
+takes the hooks and the worktree scripts. The skills and the review pipeline are each their own
+port.
+
+**The turn-end gate checks the session's worktree.** A session started in the main checkout that
+works in `.worktrees/<name>` had the clean main checkout checked, so its changes never met the
+gate. The gate now checks the worktree `AGENT_CWD` sits in when that worktree shares the project's
+git directory. Its commands still come from the project's own `quality.toml`: the worktree's copy
+sits below the session's checkout, where a sandboxed command can write it (decision 34).
+
+- **Also from the template:** the dirty files reach the commands NUL-separated, since plain `xargs`
+  split a name at spaces and failed on a quote, which read as a lint failure. The formatter's
+  output is dropped and a failing lint shows its last 40 lines, since every failing turn pays for
+  that output in context. The gate count is read before any git call.
+- **Cost accepted:** a worktree that changes `quality.toml` is checked with the project's current
+  commands until the change merges.
+
+**`worktree-create.sh` branches from origin's default branch**, not the checkout's HEAD, which can
+be stale or on another branch, and with `--no-track`, so a bare `git push` cannot reach that branch.
+The default branch is read from the remote with `git ls-remote --symref`, so creating a worktree
+never needs `gh`. A repository with no origin, or an origin with no default branch yet, branches
+from HEAD and says so. `implement-spec` branches each ticket off its integration branch, so the
+script takes an optional start point and the skill passes `HEAD`.
+
+- **Rejected:** `refs/remotes/origin/HEAD`. A clone sets it once and never updates it, and a
+  repository that added its remote later has none.
+- **Rejected:** decision 33's `gh repo view`. It would make every create depend on a signed-in
+  `gh`, which only the merged-PR question needs.
+- **Cost accepted:** an unreachable origin fails the create, as the template's script does. Passing
+  `HEAD` as the start point creates one offline.
+
+**`worktree-remove.sh` counts a merged head past the tip.** This reverses the last cost decision
+33 accepted. A merged pull request whose head descends from the worktree's tip, because the forge
+added a commit (an accepted suggestion, "Update branch"), now counts as shipping it. The head is
+fetched by its id when the clone lacks it; GitHub serves a pull request's head under
+`refs/pull/<n>/head` after the branch is deleted. origin's copy is deleted while it still sits at
+that head. Only ids `gh` returns as hex reach the fetch.
+
+- **`--merged` also drops branches with no worktree**, as the template's script does: a
+  `<prefix>/` branch a merged pull request shipped, left behind by a worktree removed by hand or a
+  removal that kept the branch. One `gh` cannot answer for is kept, and `--merged` exits 1.
+- **Cost accepted:** a forge that serves no merged head by its id leaves that worktree kept, as
+  before.
+
+**Not taken in:**
+
+- **The binary, the git hooks and the lead.** The pre-commit and pre-push hooks, the `verify`
+  stamp a push needs, `gate-lock`, `ensure-deps`, the lead and worker commands, `board` and the
+  status line all run `claude-hooks`. Moving typecheck and tests off the turn end to a pre-push
+  stamp would also need git hooks, which agentspine does not emit (decision 18); it would be its
+  own decision. `ensure-deps` installs lazily, against decision 20's install that fails loudly.
+- **`post-compact-state`** (the template's #42, #44, #45) re-injects git and PR state after a
+  compaction, on Claude Code's `SessionStart` with the `compact` matcher. That is a fourth event,
+  past decision 4's three.
+- **`push-gate`** answers `ask`, which no normalised event can return, and reads the lead's approved
+  plans. **`frozen-paths`** must refuse an edit before it lands, and the contract has only a
+  post-edit event. **`tool-result-size`** fires after every tool and answers with added context,
+  both Claude-only (decision 4).
+- **`protect-generated`, `validate-file-naming`, `convention-spot-check` and `comment-pruner`**
+  changed only to skip worker sessions. Decision 18 already left them out.
+- **`pr-size.yml`, `quality.yml` and `pr-state-labels.yml`** are the template's own CI, and the
+  first two build the binary. A project's CI is its own.
+
+The triage behind this decision also found that git-safety let a push name the trunk as a
+refspec's destination (`HEAD:main`, `:main`, `+main`, `refs/heads/main`), a gap since the first
+port of the template's guard, which matches those forms. It is fixed apart from this tracking.
