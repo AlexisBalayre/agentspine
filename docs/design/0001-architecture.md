@@ -1177,5 +1177,6 @@ reach the fetch.
   the split arguments keep a substitution's text.
 
 The triage behind this decision also found that git-safety let a push name the trunk as a
-refspec's destination (`HEAD:main`, `:main`, `+main`, `refs/heads/main`), a gap since the first
-port of the template's guard, which matches those forms. It is fixed apart from this tracking.
+refspec's destination (`HEAD:main`, `:main`, `+main`, `refs/heads/main`, `heads/main`), a gap
+since the first port of the template's guard, which matches all but the last. #46 fixed it apart
+from this tracking.
