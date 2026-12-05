@@ -8,6 +8,15 @@ rewrites an existing workflow, so upgrading a scaffolded repository's review mea
 workflow and committing the deletion, then re-running
 `npx agentspine --yes --packs ci-review,<every other pack it uses>`.
 
+## Unreleased
+
+### Security
+
+- git-safety blocks a push that names the trunk as a refspec's destination. From any branch,
+  `git push origin HEAD:main` updated the trunk, `:main` deleted it, `refs/heads/main` reached it,
+  and `+HEAD:main` or `+main` force-pushed it, because the rule only matched the trunk's name on
+  its own.
+
 ## 0.2.0 — 2026-10-18
 
 ### Added
