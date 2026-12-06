@@ -1,0 +1,183 @@
+{
+  "schema_version": 3,
+  "timestamp": "2026-12-06T00:51:53.233Z",
+  "repository": "AlexisBalayre/agentspine",
+  "run_id": "47589516310",
+  "run_url": "https://github.com/AlexisBalayre/agentspine/actions/runs/47589516310",
+  "actor": "AlexisBalayre",
+  "commit_sha": "a27ad32c8b408e4282d3d440ddf1ebb36be63c34",
+  "source": "pr",
+  "pr_number": 49,
+  "action": "review",
+  "reviewers_spawned": [
+    "correctness",
+    "security",
+    "conventions",
+    "docs"
+  ],
+  "reviewers_returned": [
+    "correctness",
+    "security",
+    "conventions",
+    "docs"
+  ],
+  "reviewers_skipped": [
+    "context",
+    "maintainability",
+    "spec"
+  ],
+  "review_mode": "full",
+  "incremental_from_sha": null,
+  "review_depth": "standard",
+  "review_areas": [],
+  "prior_importants": [],
+  "findings": [
+    {
+      "file": "templates/agents/skills/adapt-to-project/SKILL.md",
+      "line": "49",
+      "area": "correctness",
+      "confidence": "high",
+      "tag": "important",
+      "description": "The scratch worktree branches from a freshly fetched `origin/<trunk>`. Its branch has no upstream, so `git branch -d` compares it with HEAD, the user's feature branch. When the trunk has moved past that branch's fork point, the delete fails with \"not fully merged\", and the new `AGENTS.md` rule bans `git branch -D`.",
+      "body": "**The new `git branch -d` cleanup can fail, and the managed block forbids the `-D` that would finish it.**\n\nThe PR replaces `git worktree remove` with:\n\n> `.agents/scripts/worktree-create.sh adapt-check`, then remove it with `.agents/scripts/worktree-remove.sh adapt-check` and delete the branch it keeps with `git branch -d`\n\nHere is what happens when the agent follows it:\n- With no start point, `worktree-create.sh` (lines 37-57) fetches `origin/<trunk>` and creates `<prefix>/adapt-check` from it with `--no-track`. The branch has no upstream.\n- `worktree-remove.sh` (`drop_branch`, lines 64-83) finds no merged PR and no `origin/<prefix>/adapt-check`, so it removes the worktree and keeps the branch.\n- With no upstream set, `git branch -d` checks the branch against HEAD. Step 1 of this skill (line 16) requires HEAD to be a feature branch. If that branch was cut from a stale local trunk, or the trunk has moved since, it does not contain the fresh `origin/<trunk>` tip. Git then refuses with \"not fully merged\".\n- The new managed block (`src/plan.utils.ts:96`, `AGENTS.md:57`) says \"Never run `git worktree remove` or `git branch -D` yourself\". The agent can neither finish the step nor follow git's own hint.\n\nBefore this PR the branch was left behind without an error. Now the step fails in an ordinary situation. If the scratch worktree starts from `HEAD`, its tip is an ancestor of HEAD, so `-d` succeeds. The install check still runs in a fresh checkout.\n\nhttps://github.com/AlexisBalayre/agentspine/blob/a27ad32c8b408e4282d3d440ddf1ebb36be63c34/templates/agents/skills/adapt-to-project/SKILL.md#L49-L49",
+      "suggestion": "**Worktrees.** Set `WORKTREE_INSTALL` in `.agents/worktree.env` to the command that installs dependencies in a fresh checkout, and run it once in a scratch worktree (`.agents/scripts/worktree-create.sh adapt-check HEAD`, then remove it with `.agents/scripts/worktree-remove.sh adapt-check` and delete the branch it keeps with `git branch -d`) before writing it. Leave it empty when the project needs no install step."
+    },
+    {
+      "file": "src/plan.utils.ts",
+      "line": "96-97",
+      "area": "docs",
+      "confidence": "high",
+      "tag": "nit",
+      "description": "The managed block (and decision 36 at docs/design/0001-architecture.md:1257-1258) says the script \"keeps a worktree that still holds unpushed work\". In fact `worktree-remove.sh` removes a clean worktree even when its commits are unpushed. It keeps the branch instead, and it keeps the worktree only when it has uncommitted work. Reword it, for example: \"keeps a worktree with uncommitted work, and a branch whose commits are not on origin or in a merged PR\".",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/skills/resolving-merge-conflicts/SKILL.md",
+      "line": "3-12",
+      "area": "correctness",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The description triggers when \"a merge, pull, rebase or cherry-pick stops on a conflict\". Step 1 still says to commit, fetch, then `git merge origin/<trunk>`, which git refuses while unmerged paths exist. Step 3 gives no finish command for a cherry-pick. Narrow the description, or say that step 1 applies only from a clean tree.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/skills/pr-description/SKILL.md",
+      "line": "62-72",
+      "area": "correctness",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "\"Gather context (run together)\" now includes `git fetch origin <trunk>`. An agent that runs the block as parallel calls can read `origin/<trunk>` in `git log` and `git diff` before the fetch updates it, which brings back the stale-trunk comparison this change fixes. Run the fetch first, on its own.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/skills/address-review-comments/SKILL.md",
+      "line": "55",
+      "area": "docs",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "\"signals the review retro will later read\" names `review-retro`, which ships in `ci-review`, a pack that `review` does not require. This is the same kind of dangling skill reference decision 36 removed for `grilling` and `domain-modeling`. Add \"where installed\" or drop the clause.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "docs/design/0001-architecture.md",
+      "line": "1232-1234, 1280-1282",
+      "area": "conventions",
+      "confidence": "high",
+      "tag": "nit",
+      "description": "Decision 36 says twice that review-pipeline changes are \"tracked in decision 37\", but the log ends at decision 36 and AGENTS.md says \"the 36 decisions\". The reference leads nowhere until decision 37 lands, so add a stub or reword it.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "docs/design/0001-architecture.md",
+      "line": "1271-1282",
+      "area": "docs",
+      "confidence": "high",
+      "tag": "nit",
+      "description": "\"**Not taken in** from the skills:\" is garbled. Line 1280 runs to about 130 columns, and lines 1271-1274 wrap unevenly. Reword it to \"**Not taken** from the skills:\" and rewrap.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "docs/design/0001-architecture.md",
+      "line": "1241-1244",
+      "area": "conventions",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The macOS `mktemp` fallback to `/var/folders/` (observed 2026-12-06) is cited in decision 36 and baked into pr-description/SKILL.md:78. docs/capability-matrix.md does not record it, and AGENTS.md asks that observed tool facts be recorded there with source and date. This applies only if the rule covers OS behaviour.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/skills/resolving-merge-conflicts/SKILL.md",
+      "line": "14-16",
+      "area": "conventions",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "The skill asserts sandbox and git behaviours that the capability matrix does not record. These are `warning: unable to unlink '<path>'` leaving a trunk-deleted file behind, and `git restore` reporting files the sandbox hides. The matrix records only the `unable to unlink old` error. Record these or soften them.",
+      "body": null,
+      "suggestion": null
+    },
+    {
+      "file": "templates/agents/skills/resolving-merge-conflicts/SKILL.md",
+      "line": "8",
+      "area": "docs",
+      "confidence": "medium",
+      "tag": "nit",
+      "description": "\"Never `--abort`\" is a bare prohibition. writing-for-agents asks that each prohibition be paired with the positive target. The preceding clause already gives the target, so this is minor.",
+      "body": null,
+      "suggestion": null
+    }
+  ],
+  "refuted_findings": [],
+  "process_issues": [
+    {
+      "component": "platform",
+      "description": "The Bash tool was unusable for the whole run, for the orchestrator and every subagent. Every command, including `git rev-parse HEAD` and `gh pr view 49`, failed with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`. No `gh pr diff` or `git diff` could run. Reviewers rebuilt the change by comparing `.claude-pr-agents/<path>` head snapshots with the base copies in the tree, and read src/ and docs/ at HEAD without their diff. A change outside the restored paths (AGENTS.md, .agents, templates) may have been only partly reviewed."
+    },
+    {
+      "component": "orchestrator",
+      "description": "Several checks could not run because Bash was down. The PR body, comments, reviews and closingIssuesReferences went unread, so there is no steering brief and no spec-source detection, and review-spec was not considered. The §2 second freshness assertion (HEAD vs headRefOid) could not run either. The checkout HEAD is a27ad32 according to .git/logs/HEAD, but it was not compared with the live PR head."
+    },
+    {
+      "component": "orchestrator",
+      "description": "The roster was gated on the visible change, which is mostly agent-facing prose plus an AGENTS.md block in src/plan.utils.ts. It spawned correctness, security, conventions and docs. Skipped: review-maintainability (no substantial code logic visible), review-context (no CI, HTTP or infra surface visible) and review-spec (spec sources unreadable)."
+    }
+  ],
+  "comments_posted_actual": 1,
+  "is_error": false,
+  "incomplete_reason": null,
+  "cost_usd": 2.5277215,
+  "duration_ms": 295057,
+  "num_turns": 16,
+  "tokens": {
+    "input": 20,
+    "output": 12079,
+    "cache_read": 385534,
+    "cache_creation": 46008,
+    "total": 443641
+  },
+  "model_usage": [
+    {
+      "model": "claude-opus-5-5",
+      "input": 90,
+      "output": 36382,
+      "cache_read": 1654166,
+      "cache_creation": 175386,
+      "cost_usd": 2.0737872000000004
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "input": 40,
+      "output": 13595,
+      "cache_read": 711168,
+      "cache_creation": 98715,
+      "cost_usd": 0.4539343
+    }
+  ],
+  "permission_denials": []
+}
