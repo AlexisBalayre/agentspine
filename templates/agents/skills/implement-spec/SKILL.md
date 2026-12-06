@@ -24,7 +24,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 3. Create the integration branch with `.agents/scripts/worktree-create.sh <spec-slug>`. After the first merge in step 5 (a branch with no commits ahead of the trunk can't open a PR), push it and open a **draft** PR marked as closing the spec and tickets. Invoke the `pr-description` skill for its title and body only, and end the body with a `Closes <ISSUE>.` line for the spec and for each ticket, in place of its one `Closes` and non-closing `Part of`. Then open it yourself with `gh pr create --draft`: `pr-description`'s own create step opens a ready PR, which a CI review bills on every push. The review workflow the `ci-review` pack emits skips drafts, so it runs once step 8 marks the PR ready.
 
-4. Use **implementer subagents** to implement each ticket, each in its own worktree on its own branch: `.agents/scripts/worktree-create.sh <ticket-slug>`, run from the integration worktree, branches from the integration branch. Each implementer subagent:
+4. Use **implementer subagents** to implement each ticket, each in its own worktree on its own branch: `.agents/scripts/worktree-create.sh <ticket-slug> HEAD`, run from the integration worktree, branches from the integration branch. Each implementer subagent:
    - confirms its worktree is based on the integration branch before starting, and fast-forwards onto it (`git merge --ff-only <integration-branch>`) if not;
    - invokes the `tdd` skill to build the ticket;
    - commits its work on its own branch;

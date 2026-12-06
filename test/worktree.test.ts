@@ -102,6 +102,64 @@ describe("worktree scripts", () => {
     expect(run(CREATE, repo, "broken").status).not.toBe(0);
   });
 
+  /** origin holds `main` one commit past the checkout, which sits on another branch. */
+  function repoBehindOrigin() {
+    const repo = repoWithOrigin();
+    const origin = path.join(repo, "..", "origin.git");
+    // `git init --bare` names its HEAD after init.defaultBranch, which CI leaves at master.
+    git(origin, "symbolic-ref", "HEAD", "refs/heads/main");
+    const ahead = path.join(repo, "..", "ahead");
+    spawnSync("git", ["clone", "-q", origin, ahead]);
+    git(repo, "push", "-q", "origin", "HEAD:refs/heads/main");
+    git(ahead, "pull", "-q", "origin", "main");
+    writeFileSync(path.join(ahead, "new.txt"), "new\n");
+    git(ahead, "add", "-A");
+    git(ahead, "commit", "-qm", "ahead");
+    git(ahead, "push", "-q", "origin", "HEAD:refs/heads/main");
+    git(repo, "checkout", "-q", "-b", "elsewhere");
+    return { repo, tip: git(ahead, "rev-parse", "HEAD").stdout.trim() };
+  }
+
+  it("branches from origin's default branch, not the checkout's HEAD", () => {
+    const { repo, tip } = repoBehindOrigin();
+    expect(run(CREATE, repo, "fresh").status).toBe(0);
+    const dir = path.join(repo, ".worktrees/fresh");
+    expect(git(dir, "rev-parse", "HEAD").stdout.trim()).toBe(tip);
+    // No upstream, so a bare `git push` cannot reach the default branch.
+    expect(git(dir, "rev-parse", "--abbrev-ref", "@{u}").status).not.toBe(0);
+  });
+
+  // implement-spec branches each ticket off its integration branch.
+  it("branches from a start point it is given instead", () => {
+    const { repo } = repoBehindOrigin();
+    const local = git(repo, "rev-parse", "HEAD").stdout.trim();
+    expect(run(CREATE, repo, "ticket", "HEAD").status).toBe(0);
+    expect(git(path.join(repo, ".worktrees/ticket"), "rev-parse", "HEAD").stdout.trim()).toBe(local);
+  });
+
+  it("refuses a start point that reads as an option", () => {
+    const repo = repoWithOrigin();
+    const { status, stderr } = run(CREATE, repo, "opt", "--orphan");
+    expect(status).toBe(1);
+    expect(stderr).toContain("not a start point");
+  });
+
+  it("branches from HEAD, and says so, when origin has no default branch yet", () => {
+    const repo = repoWithOrigin();
+    const { status, stderr } = run(CREATE, repo, "first");
+    expect(status).toBe(0);
+    expect(stderr).toContain("branching from HEAD");
+  });
+
+  it("fails loudly when origin cannot be reached", () => {
+    const repo = repoWithOrigin();
+    git(repo, "remote", "set-url", "origin", path.join(repo, "..", "gone.git"));
+    const { status, stderr } = run(CREATE, repo, "offline");
+    expect(status).toBe(1);
+    expect(stderr).toContain("cannot reach origin");
+    expect(existsSync(path.join(repo, ".worktrees/offline"))).toBe(false);
+  });
+
   it.each(["../outside", "a/b", "-f", "a b", ".scratch"])("refuses %s as a worktree name", (name) => {
     const repo = repoWithOrigin();
     const { status, stderr } = run(CREATE, repo, name);
@@ -319,7 +377,7 @@ describe("worktree-remove --merged", () => {
     expect(originHas(repo, "feature/shipped")).toBe(false);
     expect(existsSync(open.dir)).toBe(true);
     expect(hasBranch(repo, "feature/open")).toBe(true);
-    expect(stderr).toContain("Kept .worktrees/open: no PR merged into main has its tip as head");
+    expect(stderr).toContain("Kept .worktrees/open: no PR merged into main holds its tip");
     expect(existsSync(path.join(repo, ".worktrees/other"))).toBe(true);
   });
 
@@ -358,6 +416,89 @@ describe("worktree-remove --merged", () => {
     expect(stderr).toContain("Kept .worktrees/a-stale: git cannot read it as a worktree");
     expect(existsSync(stale.dir)).toBe(true);
     expect(existsSync(shipped.dir)).toBe(false);
+  });
+
+  /**
+   * The forge added a commit to the PR (a suggestion, an update from the base) before merging, so
+   * the merged head descends from the worktree's tip. `onOrigin` leaves origin's branch at that
+   * head; otherwise only the PR ref holds it, as after a forge deletes merged branches.
+   */
+  function shippedPastTip(onOrigin: boolean) {
+    const repo = repoWithOrigin();
+    git(repo, "push", "-q", "origin", "main");
+    const { dir } = worktreeWithCommit(repo, "suggested");
+    git(repo, "push", "-q", "origin", "feature/suggested");
+    const origin = path.join(repo, "..", "origin.git");
+    const forge = path.join(repo, "..", "forge");
+    spawnSync("git", ["clone", "-q", "-b", "feature/suggested", origin, forge]);
+    writeFileSync(path.join(forge, "suggestion.txt"), "applied\n");
+    git(forge, "add", "-A");
+    git(forge, "commit", "-qm", "Apply suggestion");
+    const head = git(forge, "rev-parse", "HEAD").stdout.trim();
+    git(forge, "push", "-q", "origin", "HEAD:refs/pull/1/head");
+    if (onOrigin) git(forge, "push", "-q", "origin", "HEAD:refs/heads/feature/suggested");
+    else git(origin, "update-ref", "-d", "refs/heads/feature/suggested");
+    return { repo, dir, head };
+  }
+
+  it.each([
+    ["deletes origin's copy at that head", true],
+    ["fetches that head by its id once the forge deleted the branch", false],
+  ])("removes a worktree whose merged PR head descends from its tip, and %s", (_label, onOrigin) => {
+    const { repo, dir, head } = shippedPastTip(onOrigin);
+    const { status, stderr } = remove(repo, `echo ${head}`, "--merged");
+    expect(status, stderr).toBe(0);
+    expect(existsSync(dir)).toBe(false);
+    expect(hasBranch(repo, "feature/suggested")).toBe(false);
+    expect(originHas(repo, "feature/suggested")).toBe(false);
+  });
+
+  it("keeps a worktree when a merged PR head does not hold its tip", () => {
+    const { repo, dir } = shippedPastTip(true);
+    const unrelated = git(repo, "rev-parse", "main").stdout.trim();
+    const { stderr } = remove(repo, `echo ${unrelated}`, "--merged");
+    expect(existsSync(dir)).toBe(true);
+    expect(stderr).toContain("no PR merged into main holds its tip");
+  });
+
+  it("drops a shipped branch left with no worktree, and keeps one no merged PR shipped", () => {
+    const repo = repoWithOrigin();
+    git(repo, "push", "-q", "origin", "main");
+    const shipped = worktreeWithCommit(repo, "by-hand");
+    worktreeWithCommit(repo, "unshipped");
+    git(repo, "worktree", "remove", ".worktrees/by-hand");
+    git(repo, "worktree", "remove", ".worktrees/unshipped");
+
+    const { status, stdout, stderr } = remove(repo, `echo ${shipped.tip}`, "--merged");
+    expect(status, stderr).toBe(0);
+    expect(stdout).toContain("Removing branch feature/by-hand");
+    expect(hasBranch(repo, "feature/by-hand")).toBe(false);
+    expect(hasBranch(repo, "feature/unshipped")).toBe(true);
+  });
+
+  // A tag of the same name makes git print the branch's short name as heads/<name>.
+  it("drops a shipped branch left with no worktree when a tag shares its name", () => {
+    const repo = repoWithOrigin();
+    git(repo, "push", "-q", "origin", "main");
+    const shipped = worktreeWithCommit(repo, "tagged-orphan");
+    git(repo, "worktree", "remove", ".worktrees/tagged-orphan");
+    git(repo, "tag", "feature/tagged-orphan", shipped.tip);
+
+    const { status, stderr } = remove(repo, `echo ${shipped.tip}`, "--merged");
+    expect(status, stderr).toBe(0);
+    expect(hasBranch(repo, "feature/tagged-orphan")).toBe(false);
+  });
+
+  it("keeps a branch left with no worktree when gh cannot answer, and says so", () => {
+    const repo = repoWithOrigin();
+    git(repo, "push", "-q", "origin", "main");
+    worktreeWithCommit(repo, "orphan");
+    git(repo, "worktree", "remove", ".worktrees/orphan");
+
+    const { status, stderr } = remove(repo, NO_GH, "--merged");
+    expect(status).toBe(1);
+    expect(hasBranch(repo, "feature/orphan")).toBe(true);
+    expect(stderr).toContain("Kept branch feature/orphan: gh could not say");
   });
 
   it("fails without removing anything when the fetch fails", () => {

@@ -8,7 +8,28 @@ set -uo pipefail
 PROJECT_DIR="${AGENT_PROJECT_DIR:-.}"
 CONFIG="$PROJECT_DIR/.agents/quality.toml"
 [ -f "$CONFIG" ] || exit 0
-cd "$PROJECT_DIR" || exit 0
+
+GATE_COUNT=$(grep -c '^[[:space:]]*\[\[gate\]\][[:space:]]*$' "$CONFIG" 2>/dev/null || true)
+[ "${GATE_COUNT:-0}" -gt 0 ] 2>/dev/null || exit 0
+
+# The repository's shared git directory, as a physical path, or nothing outside a repository.
+common_dir() {
+  (
+    cd "$1" 2>/dev/null || exit 0
+    dir=$(git rev-parse --git-common-dir 2>/dev/null) && [ -n "$dir" ] && cd "$dir" 2>/dev/null && pwd -P
+  )
+}
+
+# A session started in the main checkout that works in one of its worktrees has its changes
+# there. The commands still come from the project's own quality.toml: the worktree's copy is
+# one a sandboxed command in the main checkout can write (decision 34).
+WORK_DIR="$PROJECT_DIR"
+TOP=$(git -C "${AGENT_CWD:-$PROJECT_DIR}" rev-parse --show-toplevel 2>/dev/null || true)
+if [ -n "$TOP" ] && [ "$TOP" != "$(git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null)" ]; then
+  OURS=$(common_dir "$PROJECT_DIR")
+  [ -n "$OURS" ] && [ "$(common_dir "$TOP")" = "$OURS" ] && WORK_DIR="$TOP"
+fi
+cd "$WORK_DIR" || exit 0
 
 DIRTY=$(
   {
@@ -43,9 +64,6 @@ gate_field() {
   ' "$CONFIG"
 }
 
-GATE_COUNT=$(grep -c '^[[:space:]]*\[\[gate\]\][[:space:]]*$' "$CONFIG" 2>/dev/null || true)
-[ "${GATE_COUNT:-0}" -gt 0 ] 2>/dev/null || exit 0
-
 STATUS=0
 i=1
 while [ "$i" -le "$GATE_COUNT" ]; do
@@ -63,10 +81,12 @@ while [ "$i" -le "$GATE_COUNT" ]; do
   done)
 
   if [ -n "$MATCHED" ]; then
+    # NUL-separated, because xargs splits a plain list at spaces and fails on a quote.
     if [ -n "$LINT_FIX" ]; then
-      printf '%s\n' "$MATCHED" | xargs sh -c "$LINT_FIX \"\$@\"" _ >&2 || true
+      printf '%s\n' "$MATCHED" | tr '\n' '\0' | xargs -0 sh -c "$LINT_FIX \"\$@\"" _ >/dev/null 2>&1 || true
     fi
-    if [ -n "$LINT" ] && ! printf '%s\n' "$MATCHED" | xargs sh -c "$LINT \"\$@\"" _ >&2; then
+    # Every failing turn pays for this output in context; the tail carries the summary.
+    if [ -n "$LINT" ] && ! printf '%s\n' "$MATCHED" | tr '\n' '\0' | xargs -0 sh -c "$LINT \"\$@\"" _ 2>&1 | tail -n 40 >&2; then
       printf 'Lint failed on files this session touched.\n' >&2
       STATUS=2
     fi
