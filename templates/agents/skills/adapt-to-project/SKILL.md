@@ -46,7 +46,7 @@ For each gate, **run every command once before activating it**: `lint_fix` and `
 
 Activate a command by uncommenting it only after it passed and the user confirmed it.
 
-**Worktrees.** Set `WORKTREE_INSTALL` in `.agents/worktree.env` to the command that installs dependencies in a fresh checkout, and run it once in a scratch worktree (`.agents/scripts/worktree-create.sh adapt-check`, then remove it with `.agents/scripts/worktree-remove.sh adapt-check` and delete the branch it keeps with `git branch -d`) before writing it. Leave it empty when the project needs no install step.
+**Worktrees.** Set `WORKTREE_INSTALL` in `.agents/worktree.env` to the command that installs dependencies in a fresh checkout, and run it once in a scratch worktree (`.agents/scripts/worktree-create.sh adapt-check HEAD`, then remove it with `.agents/scripts/worktree-remove.sh adapt-check` and delete the branch it keeps with `git branch -d`) before writing it. Leave it empty when the project needs no install step.
 
 **Trunk.** The git-safety hook guards `GIT_TRUNK` from the project's `.env`, defaulting to `main`. When the trunk is anything else, add `GIT_TRUNK=<trunk>` to `.env`: without it the hook protects a branch the project does not use, and looks healthy while doing so.
 

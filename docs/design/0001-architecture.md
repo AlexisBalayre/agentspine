@@ -1258,7 +1258,9 @@ handed to the user. The worktree bullet adds that the agent never runs `git work
 `git branch -D` itself, since `worktree-remove.sh` is what keeps a worktree with unpushed work.
 `implement-spec` and `adapt-to-project` each removed a worktree with `git worktree remove`; both
 now run the script, then `git branch -d` on the branch it keeps when the commits live on a branch
-the script does not count.
+the script does not count. `adapt-to-project`'s scratch worktree starts from `HEAD`, so its branch
+is an ancestor of the checkout and `-d` deletes it; from origin's trunk, which a feature branch may
+lack, `-d` refused it as not fully merged, and the block forbids the `-D` git suggests.
 
 - **Cost accepted:** every host loads the block at the start of every session, now some fifteen
   lines longer. A re-scaffold rewrites the block, so existing repositories take it up then.
