@@ -21,7 +21,7 @@ export const PACKS = {
     "improve-codebase-architecture", "handoff", "prototype", "zoom-out", "writing-for-agents",
     "research", "wait-what", "to-questionnaire", "caveman", "retro",
   ],
-  engineering: ["tdd", "diagnosing-bugs", "wizard", "find-dead-code"],
+  engineering: ["tdd", "diagnosing-bugs", "resolving-merge-conflicts", "wizard", "find-dead-code"],
   planning: ["to-spec", "to-tickets", "wayfinder", "implement", "implement-spec"],
   review: ["review-changes", "address-review-comments", "pr-description"],
   "ci-review": ["pr-ci-review", "review-retro"],
@@ -93,9 +93,24 @@ rather than repeating it.
 - Work on a change in its own worktree: \`.agents/scripts/worktree-create.sh <name>\`, configured by
   \`.agents/worktree.env\`. \`.agents/scripts/worktree-remove.sh <name>\` removes one, and its branch
   once no work is lost; \`--merged\` in place of names does the same for every worktree whose PR
-  merged into the default branch.
+  merged into the default branch. Never run \`git worktree remove\` or \`git branch -D\` yourself:
+  the script keeps a worktree that still holds unpushed work.
 - Hook policies are shared shell scripts; each tool has a thin adapter in
   \`.agents/hooks/adapters/\`. The contract is \`.agents/hooks/CONTRACT.md\`.
+
+### When instructions disagree
+
+The higher one wins:
+
+1. The user's word in this session.
+2. \`AGENTS.md\`, and a tool's own layer over it such as \`CLAUDE.md\`.
+3. The project's conventions and accepted decisions, wherever the project map places them.
+4. Skills.
+5. Machine-local notes and memories.
+
+Hooks and each tool's permission settings are the mechanical layer under all five. Change a hook
+only in your own worktree, as a diff in a pull request, never to unblock yourself. When a hook or a
+permission blocks you, stop and hand the user the command with what blocked it.
 
 Managed by agentspine. Edit outside the markers, or edit \`.agents/\` directly.`;
 

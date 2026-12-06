@@ -312,6 +312,7 @@ interactive path is a single confirm, and every option is reachable by flag).
 
 Amended by decision 29: `planning` also requires `review`, and `resolving-merge-conflicts` is
 retired.
+Amended by decision 36: `resolving-merge-conflicts` is back in `engineering`.
 
 Date: 2026-09-17
 
@@ -751,6 +752,8 @@ it claims to match.
 
 ## 29. Tracking the October 2026 template's skills
 
+Amended by decision 36: `resolving-merge-conflicts` is back, from the template's own rewrite.
+
 Date: 2026-10-18
 
 The template has refreshed its skills from upstream (mattpocock/skills) again and written two of
@@ -1187,3 +1190,95 @@ The triage behind this decision also found that git-safety let a push name the t
 refspec's destination (`HEAD:main`, `:main`, `+main`, `refs/heads/main`, `heads/main`), a gap
 since the first port of the template's guard, which matches all but the last. #46 fixed it apart
 from this tracking.
+
+## 36. Tracking the December 2026 template's skills
+
+Date: 2026-12-06
+
+This tracks the template's skills from its #49 (`c925186`) to its #343 (`88c5b7e`). Most of what
+changed there is packaging: the template dropped the skills it vendored from upstream for an
+upstream plugin, and ships the rest as Claude Code plugins. The skills it stopped vendoring keep
+shipping here, in the packs that already hold them. Five changes come across, with decision 18's
+substitutions.
+
+**`resolving-merge-conflicts` returns to `engineering`.** Decision 29 retired it because upstream
+had. The template has since written its own, `resolve-merge-conflicts`, which this one follows:
+commit first, merge origin's trunk rather than rebase a pushed branch, read what both sides meant,
+carry a change to where the code moved, ask the user when the intents contradict. It keeps its old
+name, so a repository that still holds the directory from before decision 29 gets it replaced
+rather than a second copy beside it.
+
+- The template's `unable to unlink old` paragraph applies here: decision 34's sandbox entry
+  produces exactly that error when a merge touches `.agents/` on Claude Code. The user runs what
+  the sandbox refuses, where the template asks a lead.
+- The verify step runs the project map's lint, typecheck and test commands where the template runs
+  its binary's `verify`. The old skill's regeneration steps for lockfiles, migrations and other
+  generated output stay, in place of the template's `GENERATED_PATHS_REGEX`.
+- **Cost accepted:** `--check` now compares a repository's old copy with the new skill when the
+  `engineering` pack is installed, so a repository that kept it reports drift until it
+  re-scaffolds.
+
+**`address-review-comments` no longer needs the `thinking` pack.** Its step for a design decision
+invoked `grilling` and `domain-modeling`, both in `thinking`, which `review` does not require, so
+the `review` pack alone shipped a skill that named two skills not there. The step now does the
+work itself: one question at a time with a recommended answer, and an ADR-worthy resolution
+recorded in the glossary or decision log the project map names. It names the two skills only as
+what runs that step where they are installed.
+
+- This is not the step decision 29 rejected, one that a smaller install silently skips: nothing is
+  skipped, since the skill does the step without them.
+- **Rejected:** `review` requiring `thinking`. It would install fifteen skills to supply one
+  question loop.
+- The template's other changes to this skill (no reply on a bot's thread, a copy of `REVIEW.md`
+  shipped beside it, an important's fix landing with its test) belong to its review pipeline,
+  tracked in decision 37.
+
+**`pr-description` compares with origin's trunk, and its view examples move out.** Decision 35's
+`worktree-create.sh` branches from origin's default branch without updating the local one, so
+`git log <trunk>..HEAD` against a local trunk that lags lists commits that already merged as the
+branch's own. The skill fetches the trunk and compares with `origin/<trunk>`, as the template's
+does. The examples of each Summary view move to `VIEWS.md`, read when the agent draws one, and the
+skill keeps a sentence naming them. The body goes to `mktemp "${TMPDIR:-/tmp}/pr.XXXXXX"`, as in
+the template: with `TMPDIR` unset, a bare `mktemp` on macOS falls back to the per-user
+`/var/folders/` directory rather than `/tmp` (observed 2026-12-06), which a sandbox may not let
+the agent write.
+
+- **Not taken:** the template's body (Goal, What changed, Done copied from the ticket's "Done
+  when" items, a `Proof:` line), which assumes a tracker's ticket format, against decision 19's
+  rule that a repository's own PR template wins. Nor are its draft-only PRs, its refusal to push,
+  or its rule against an attribution footer: each is a project's choice, and the skill already
+  defers attribution to the project or the host.
+
+**The `AGENTS.md` block says which instruction wins, and how to remove a worktree.** The template's
+precedence list comes across host-neutral: the user's word in the session, then `AGENTS.md` and a
+tool's layer over it, then the project's conventions and accepted decisions wherever the project
+map places them, then skills, then machine-local notes and memories. Hooks and permission settings
+sit under all five: a hook changes in a pull request, never to unblock the agent, and a block is
+handed to the user. The worktree bullet adds that the agent never runs `git worktree remove` or
+`git branch -D` itself, since `worktree-remove.sh` is what keeps a worktree with unpushed work.
+`implement-spec` and `adapt-to-project` each removed a worktree with `git worktree remove`; both
+now run the script, then `git branch -d` on the branch it keeps when the commits live on a branch
+the script does not count. `adapt-to-project`'s scratch worktree starts from `HEAD`, so its branch
+is an ancestor of the checkout and `-d` deletes it; from origin's trunk, which a feature branch may
+lack, `-d` refused it as not fully merged, and the block forbids the `-D` git suggests.
+
+- **Cost accepted:** every host loads the block at the start of every session, now some fifteen
+  lines longer. A re-scaffold rewrites the block, so existing repositories take it up then.
+
+**`writing-for-agents` takes three refinements.** Pointers must not share a trigger with another
+pointer, a leading word too weak to beat the default is fixed with a completion criterion rather
+than a louder word, and a description may be imperative but never first or second person. Its
+description now names subagents too.
+
+- **Not taken:** the mode-router line, since no skill here reads `$ARGUMENTS` and the capability
+  matrix does not record which hosts pass it; the
+  `allowed-tools` bullet, which names `review-retro` and would make `thinking` point into
+  `ci-review`; and the naming rule that new skills take imperative names, since
+  `resolving-merge-conflicts` keeps the name repositories already have.
+
+**Not taken in** from the skills: the `lead` skill and every line addressed to a worker or a lead
+(decision 35), and the move of skills into plugins. `adapt-to-project`'s changes follow the
+template's own layout (its binary, rule files linked to convention docs, its plugin marketplace).
+`ci-and-agent-config` is a checklist for the template's own Rust hooks and CI. `pr-ci-review` and `review-retro` changes, and
+`pr-ci-review`'s local mode, whose merge-base with a lagging local trunk has the same exposure as
+`pr-description`'s log, go to decision 37.

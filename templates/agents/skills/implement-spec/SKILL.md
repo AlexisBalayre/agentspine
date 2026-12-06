@@ -42,4 +42,4 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
    Then resolve each ticket the way the issue tracker closes work.
 
-9. From the integration worktree, where their branches are merged, clean up every **implementer subagent** worktree (`git worktree remove`) and its branch (`git branch -d`).
+9. From the integration worktree, where their branches are merged, clean up every **implementer subagent** worktree with `.agents/scripts/worktree-remove.sh <ticket-slug>`, then delete with `git branch -d` each branch it keeps: the script counts only a merge into the trunk or origin's copy of the branch, and these commits are on the integration branch.

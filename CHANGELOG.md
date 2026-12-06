@@ -10,8 +10,22 @@ workflow and committing the deletion, then re-running
 
 ## Unreleased
 
+### Added
+
+- `resolving-merge-conflicts` is back in the `engineering` pack, rewritten from the template's own
+  skill: merge origin's trunk rather than rebase a pushed branch, keep both sides' intent, hand the
+  user a merge the sandbox refuses, regenerate generated files, then run the project's checks.
+
 ### Changed
 
+- The `AGENTS.md` block says which instruction wins when two disagree, and that the agent never
+  runs `git worktree remove` or `git branch -D` itself. A re-scaffold rewrites the block.
+- `pr-description` keeps its Summary view examples in `VIEWS.md`, read when it draws one, and
+  writes the body under `${TMPDIR:-/tmp}`, where a bare `mktemp` on macOS can pick a directory a
+  sandbox does not allow.
+- `implement-spec` and `adapt-to-project` remove their worktrees with `worktree-remove.sh`.
+- `writing-for-agents` warns against two pointers sharing a trigger, and fixes a weak leading word
+  with a completion criterion rather than a louder word.
 - `worktree-create.sh` branches from origin's default branch, read from the remote, instead of
   whatever the checkout has out, and without tracking it. A repository with no origin, or an empty
   one, branches from HEAD and says so; an unreachable origin fails the create. An optional second
@@ -24,6 +38,11 @@ workflow and committing the deletion, then re-running
 
 ### Fixed
 
+- `address-review-comments` works with the `review` pack alone. Its design-decision step invoked
+  `grilling` and `domain-modeling`, which only the `thinking` pack installs; it now asks the
+  questions and records the decision itself.
+- `pr-description` lists the branch's commits against origin's trunk, so a local trunk that lags
+  behind no longer adds commits that already merged.
 - The turn-end gate checks the worktree a session works in when the session started in the main
   checkout, which used to check the clean main checkout and let the worktree's changes through.
   Its commands still come from the project's own `quality.toml`. Mistral Vibe's hooks report no
