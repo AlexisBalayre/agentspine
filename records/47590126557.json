@@ -1,0 +1,102 @@
+{
+  "schema_version": 3,
+  "timestamp": "2026-12-06T00:56:18.825Z",
+  "repository": "AlexisBalayre/agentspine",
+  "run_id": "47590126557",
+  "run_url": "https://github.com/AlexisBalayre/agentspine/actions/runs/47590126557",
+  "actor": "AlexisBalayre",
+  "commit_sha": "08e66b1b9f184924a163340180ad8b871ebf9f8b",
+  "source": "pr",
+  "pr_number": 49,
+  "action": "review",
+  "reviewers_spawned": [
+    "correctness",
+    "docs",
+    "conventions"
+  ],
+  "reviewers_returned": [
+    "correctness",
+    "docs",
+    "conventions"
+  ],
+  "reviewers_skipped": [
+    "security",
+    "context",
+    "maintainability",
+    "spec"
+  ],
+  "review_mode": "incremental",
+  "incremental_from_sha": "a27ad32c8b408e4282d3d440ddf1ebb36be63c34",
+  "review_depth": "standard",
+  "review_areas": [],
+  "prior_importants": [],
+  "findings": [
+    {
+      "file": "templates/agents/skills/adapt-to-project/SKILL.md",
+      "line": "49",
+      "area": "docs",
+      "confidence": "high",
+      "tag": "nit",
+      "description": "\"`git branch -d`\" has no branch name, so an agent has to guess it. `worktree-create.sh` line 27 names the branch `$PREFIX/$NAME`, which is `feature/adapt-check` by default and uses `WORKTREE_BRANCH_PREFIX` from `.agents/worktree.env` otherwise. Write it as `git branch -d <prefix>/adapt-check`, or name the default `feature/adapt-check` and note that the prefix comes from `.agents/worktree.env`.",
+      "body": null,
+      "suggestion": null
+    }
+  ],
+  "refuted_findings": [
+    {
+      "file": "templates/agents/skills/adapt-to-project/SKILL.md",
+      "line": "49",
+      "area": "correctness",
+      "confidence": "medium",
+      "tag": "important",
+      "description": "`worktree-create.sh adapt-check HEAD` creates the branch `<WORKTREE_BRANCH_PREFIX>/adapt-check`. The prefix defaults to `feature` and is configurable (this repo's own `.agents/worktree.env` sets `feat`). An agent that reads the skill literally runs `git branch -d adapt-check`, which fails with \"branch not found\" and leaves the real branch behind. The skill is meant to be re-run, so the next run's create then fails at `git worktree add -b`, because a branch with that name already exists. The failure is loud: create prints `Branch: <prefix>/adapt-check` and remove prints `Kept branch <prefix>/adapt-check: ...`, and an alert agent can recover from either. Still, the instruction as written points at the wrong ref.",
+      "refutation": "Line 49 names no ref at all, so it cannot point at the wrong one: it says to delete \"the branch it keeps\", and that description is accurate. Both scripts print the full branch name: worktree-create.sh line 71 prints `Branch: $BRANCH`, and worktree-remove.sh lines 79/81 print `Kept branch $branch`. A wrong guess fails loudly and deletes nothing. This is a wording nit (kept as the docs finding), not a defect to fix before merge."
+    }
+  ],
+  "process_issues": [
+    {
+      "component": "platform",
+      "description": "Every Bash call failed in the CI sandbox with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`. One early call also failed with `bwrap: Can't get type of source .git/config.worktree.lock`. As a result, no git or gh command could run for the orchestrator or for any subagent."
+    },
+    {
+      "component": "orchestrator",
+      "description": "Bash was unavailable, so the incremental delta (a27ad32..HEAD) could not be read with git. I reconstructed it from the commit subject in the invocation's git context (08e66b1, adapt-to-project scratch worktree from HEAD) and from a Read/Grep comparison of `.claude-pr-agents/templates/agents/skills/adapt-to-project/SKILL.md` against the in-tree base copy. Only that line-49 change was reviewed. Any other change in the delta would have been missed."
+    },
+    {
+      "component": "orchestrator",
+      "description": "The prior record (records/47589516310.json on origin/ci/review-metrics) could not be read without git, so prior_importants is empty because nothing could be checked, not because nothing was found. The steering read of PR threads (gh pr view) and the second head-SHA freshness assertion could not run either."
+    }
+  ],
+  "comments_posted_actual": 0,
+  "is_error": false,
+  "incomplete_reason": null,
+  "cost_usd": 1.0566988000000002,
+  "duration_ms": 153004,
+  "num_turns": 16,
+  "tokens": {
+    "input": 18,
+    "output": 7815,
+    "cache_read": 332303,
+    "cache_creation": 36368,
+    "total": 376504
+  },
+  "model_usage": [
+    {
+      "model": "claude-opus-5-5",
+      "input": 32,
+      "output": 16376,
+      "cache_read": 455233,
+      "cache_creation": 76524,
+      "cost_usd": 0.9104186
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "input": 12,
+      "output": 2560,
+      "cache_read": 90512,
+      "cache_creation": 44642,
+      "cost_usd": 0.1462802
+    }
+  ],
+  "permission_denials": []
+}
