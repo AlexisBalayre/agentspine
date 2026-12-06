@@ -372,12 +372,21 @@ $DATA
 EOF
 fi
 
-# Naming the trunk as a refspec pushes it, whatever branch the push is made from, and
-# `--follow-tags` carries the trunk alongside the tag rather than instead of it. The trunk is
-# the destination of `HEAD:main`, `:main` (a delete), `+main`, `refs/heads/main` and
-# `heads/main`, which git resolves under `refs/`, as much as of `main`.
-if printf '%s' "$PUSHES" | grep -qE "[[:space:]]\+?([^[:space:]]*:)?((refs/)?heads/)?$TRUNK([[:space:]]|$)"; then
+# A refspec naming the trunk pushes it from any branch: `main`, `+main`, `HEAD:main`, `:main` (a
+# delete), `refs/heads/main` and `heads/main` (git resolves it under `refs/`). `--follow-tags`
+# carries the trunk alongside the tag rather than instead of it. The shell ends a word at a
+# redirect or at the `)` closing a subshell, so `HEAD:main>/dev/null` and `(cd x && git push
+# origin HEAD:main)` name it too.
+if printf '%s' "$PUSHES" | grep -qE "[[:space:]]\+?([^[:space:]]*:)?((refs/)?heads/)?$TRUNK([[:space:]<>)]|$)"; then
   block "direct push to $TRUNK. Open a pull request instead."
+fi
+
+# These push every branch that matches, the trunk among them, without naming it: `--all`,
+# `--branches` and `--mirror`, the matching refspec `:`, and a refspec holding a glob. git takes
+# any unique prefix of a long option, so `--al`, `--b` and `--m` are these flags too (`--a` is
+# refused as ambiguous with `--atomic`).
+if printf '%s' "$PUSHES" | grep -qE -- "(^|[[:space:]])--(all?|b(r(a(n(c(h(es?)?)?)?)?)?)?|m(i(r(r(or?)?)?)?)?)([[:space:]=<>)]|$)|[[:space:]]\+?:([[:space:]<>)]|$)|[[:space:]]\+?([^[:space:]-][^[:space:]]*)?\*"; then
+  block "a push of every matching branch can reach $TRUNK. Push the branch by name."
 fi
 
 exit 0
